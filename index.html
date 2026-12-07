@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Schwarzschild black hole</title>
+<style>
+:root{color-scheme:dark;box-sizing:border-box}
+html,body{height:100%;margin:0;background:#000;overflow:hidden;color:#cfd3dc;font:14px/1.4 system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#hud{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;gap:12px;pointer-events:none}
+#hud p{margin:0;max-width:30ch;opacity:.75}
+#q{pointer-events:auto;background:#14161c;color:#cfd3dc;border:1px solid #333845;border-radius:8px;padding:8px 12px;font:inherit}
+#q:focus-visible{outline:2px solid #ff9a4d}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"><p id="hint">Drag to orbit. Pinch or scroll to zoom. Light rays are integrated through the Schwarzschild metric for every pixel.</p><button id="q">Quality: Med</button></div>
+<script id="fs" type="x-shader/x-fragment">
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes; uniform vec3 uCam,uR,uU,uF; uniform float uT;
+float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+vec3 acc(vec3 p,float h2){float r2=dot(p,p);return -3.0*h2*p/(r2*r2*sqrt(r2));}
+void main(){
+  vec2 uv=(gl_FragCoord.xy*2.0-uRes)/uRes.y;
+  vec3 v=normalize(uF*1.6+uR*uv.x+uU*uv.y);
+  vec3 p=uCam; vec3 hc=cross(p,v); float h2=dot(hc,hc);
+  vec3 col=vec3(0.0);
+  for(int i=0;i<260;i++){
+    float r=length(p);
+    float dt=clamp(0.05*r,0.05,1.2);
+    vec3 a=acc(p,h2);
+    vec3 pn=p+v*dt+0.5*a*dt*dt;
+    vec3 vn=v+0.5*(a+acc(pn,h2))*dt;
+    if(p.y*pn.y<0.0){
+      float t=p.y/(p.y-pn.y); vec3 hp=mix(p,pn,t); float rh=length(hp);
+      if(rh>6.0&&rh<14.0){
+        vec3 n=-normalize(v);
+        vec3 vel=sqrt(1.0/rh)*normalize(vec3(-hp.z,0.0,hp.x));
+        float b2=dot(vel,vel);
+        float g=sqrt(1.0-2.0/rh)/(sqrt(1.0-b2)*(1.0-dot(vel,n)));
+        float k=6.0/rh;
+        float T=pow(k,0.75)*g;
+        float I=pow(k,1.2)*pow(g,3.0)*1.5;
+        I*=0.8+0.2*sin(rh*4.0-atan(hp.z,hp.x)*3.0+uT*0.6);
+        I*=smoothstep(6.0,6.8,rh)*smoothstep(14.0,11.0,rh);
+        vec3 c=mix(vec3(0.7,0.14,0.03),vec3(1.0,0.82,0.55),clamp(T*0.9,0.0,1.0));
+        col=c*I; break;
+      }
+    }
+    if(length(pn)<2.0) break;
+    if(length(pn)>45.0&&dot(pn,vn)>0.0){
+      vec3 q=normalize(vn)*90.0; vec3 id=floor(q); vec3 f=fract(q)-0.5;
+      float s=step(0.985,hash(id))*smoothstep(0.5,0.0,length(f));
+      col=vec3(0.75,0.85,1.0)*s*(0.5+0.5*hash(id+1.0)); break;
+    }
+    p=pn; v=vn;
+  }
+  col=1.0-exp(-col*1.3);
+  gl_FragColor=vec4(pow(col,vec3(0.9)),1.0);
+}
+</script>
+<script>
+const cv=document.getElementById('c'),hint=document.getElementById('hint');
+const gl=cv.getContext('webgl',{antialias:false,powerPreference:'high-performance'});
+if(!gl){hint.textContent='WebGL isn’t available in this browser.';throw new Error('no webgl')}
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){hint.textContent='Shader error: '+gl.getShaderInfoLog(s);throw new Error('shader')}return s}
+const pr=gl.createProgram();
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}'));
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,document.getElementById('fs').textContent));
+gl.linkProgram(pr);gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const U=n=>gl.getUniformLocation(pr,n);
+const uRes=U('uRes'),uCam=U('uCam'),uR=U('uR'),uU=U('uU'),uF=U('uF'),uT=U('uT');
+const levels=[[0.35,'Low'],[0.5,'Med'],[0.75,'High'],[1,'Max']];
+let q=matchMedia('(pointer:coarse)').matches?1:2;
+const qb=document.getElementById('q');
+function size(){const s=levels[q][0];cv.width=Math.max(2,Math.round(innerWidth*s));cv.height=Math.max(2,Math.round(innerHeight*s));
+  gl.viewport(0,0,cv.width,cv.height);qb.textContent='Quality: '+levels[q][1]}
+qb.onclick=()=>{q=(q+1)%levels.length;size()};
+addEventListener('resize',size);size();
+let yaw=0,pitch=0.12,dist=30,idle=0;
+const ptrs=new Map();let pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);idle=0});
+cv.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);pinch=0});
+cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=0});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;
+  const o=ptrs.get(e.pointerId);const dx=e.clientX-o[0],dy=e.clientY-o[1];ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===1){yaw-=dx*0.006;pitch=Math.max(-1.45,Math.min(1.45,pitch+dy*0.006))}
+  else if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    if(pinch)dist=Math.max(12,Math.min(60,dist*pinch/d));pinch=d}
+});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(12,Math.min(60,dist*Math.exp(e.deltaY*0.001)))},{passive:false});
+const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+let last=performance.now();
+function frame(now){
+  const dt=(now-last)/1000;last=now;
+  if(!ptrs.size){idle+=dt;if(idle>2)yaw+=dt*0.08}
+  const pos=[dist*Math.cos(pitch)*Math.sin(yaw),dist*Math.sin(pitch),-dist*Math.cos(pitch)*Math.cos(yaw)];
+  const f=norm(pos.map(x=>-x));const r=norm(cross([0,1,0],f));const u=cross(f,r);
+  gl.uniform2f(uRes,cv.width,cv.height);gl.uniform3fv(uCam,pos);gl.uniform3fv(uR,r);gl.uniform3fv(uU,u);gl.uniform3fv(uF,f);
+  gl.uniform1f(uT,now/1000);
+  gl.drawArrays(gl.TRIANGLES,0,3);requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame);
+</script></body></html>
