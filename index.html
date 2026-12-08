@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Schwarzschild black hole</title>
+<meta name="claude:search" content="Interactive real-time black hole simulation. Drag to orbit a Schwarzschild black hole with a glowing accretion disk, gravitational lensing, Doppler beaming and a free-fall mode toward the event horizon. Dark space scene with an orange disk, similar to the Interstellar Gargantua visuals. Also described as a black hole ray tracer.">
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
 html,body{height:100%;margin:0;background:#000;overflow:hidden;color:#cfd3dc;font:14px/1.4 system-ui,sans-serif}
@@ -9,6 +10,12 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 #glow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;filter:blur(14px) brightness(2)}
 #panel{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:14px;background:#14161ce6;border:1px solid #333845;border-radius:8px;padding:8px 12px;max-width:calc(100% - 28px)}
 #panel summary{cursor:pointer}
+#panel{max-height:70vh;overflow:auto}
+#panel .note{font-size:13px;opacity:.85;margin:8px 0}
+#panel .note b{color:#ff9a4d}
+#panel ul{margin:6px 0;padding-left:18px}
+#panel li{margin:4px 0}
+#fall{background:#14161c;color:#cfd3dc;border:1px solid #ff9a4d;border-radius:8px;padding:8px 12px;font:inherit;margin-top:10px;cursor:pointer}
 #panel label{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:10px 0 2px}
 #panel input{width:140px}
 #hud{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;gap:12px;pointer-events:none}
@@ -25,6 +32,30 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 <label>Disk spin<input type="range" id="sSpin" min="0" max="1" step="0.05" value="0.3"></label>
 <label>Glow<input type="range" id="sGlow" min="0" max="1" step="0.05" value="0.5"></label>
 <label>Zoom<input type="range" id="sFov" min="0.8" max="4" step="0.1" value="1.6"></label>
+<button id="fall">Fall in</button>
+<label>Fall speed<input type="range" id="sSpeed" min="2" max="60" step="1" value="15"></label>
+<label>Distant clock (slows near the horizon)<input type="checkbox" id="sSlow" style="width:auto" checked></label>
+<label>Look direction<input type="range" id="sLook" min="0" max="3.14" step="0.05" value="0"></label>
+<p class="note">Free fall straight down from rest at your current distance. Look direction: 0 faces the hole, the far end faces away from it, where the whole sky gets squeezed into a shrinking bright patch.</p>
+<details id="assume"><summary>Assumptions and reality check</summary>
+<p class="note"><b>What this sim assumes</b></p>
+<ul class="note">
+<li>A non-spinning, uncharged black hole (Schwarzschild). Real ones spin (Kerr).</li>
+<li>Light follows null geodesics of the exact metric, one ray per pixel. No scattering, no time delay.</li>
+<li>The disk is thin, flat, opaque, on circular orbits, inner edge at 6 M. Real disks are hot, thick and messy.</li>
+<li>The camera is a hovering (static) observer at each radius. A real infaller is moving, so it would see extra aberration and Doppler shift. Not modeled.</li>
+<li>Hovering is impossible inside r = 2 M, so the fall stops just outside the horizon and the sim can’t show the inside.</li>
+<li>The slow-down just plays the animation at a distant observer’s clock rate. The picture is still what the faller would see. A distant observer would watch you redden, dim and freeze, which isn’t rendered.</li>
+<li>Time units: 1 M of proper time is about 4.9 µs per solar mass, so roughly 20 s for a 4-million-solar-mass hole.</li>
+</ul>
+<p class="note"><b>Reality check</b></p>
+<ul class="note">
+<li>A distant observer sees you slow down and fade at the horizon, never crossing. You cross in finite proper time and feel nothing special at that moment.</li>
+<li>Tides: around a stellar-mass hole you’d be stretched apart long before the horizon. Around a supermassive one you’d cross comfortably.</li>
+<li>Inside, r = 0 isn’t a place in space but a moment in your future. Every path leads there.</li>
+<li>Not modeled: your own mass, Hawking radiation, infalling matter, the disk’s own light delay.</li>
+</ul>
+</details>
 </details>
 <div id="hud"><p id="hint">Drag to orbit. Pinch or scroll to zoom. Light rays are integrated through the Schwarzschild metric for every pixel.</p><button id="q">Quality: Med</button></div>
 <script id="fs" type="x-shader/x-fragment">
@@ -109,6 +140,12 @@ function size(){const s=levels[q][0];cv.width=Math.max(2,Math.round(innerWidth*s
 qb.onclick=()=>{q=(q+1)%levels.length;size()};
 addEventListener('resize',size);size();
 let yaw=0,pitch=0.12,dist=30,idle=0;
+let falling=false,tau=0,tcoord=0,r0=30,fc=0,etaMax=0,tauMax=0;const hint0=hint.textContent;
+const rOf=ta=>{let lo=0,hi=etaMax;for(let i=0;i<30;i++){const m=(lo+hi)/2;if(fc*(m+Math.sin(m))<ta)lo=m;else hi=m}return r0/2*(1+Math.cos((lo+hi)/2))};
+$('fall').onclick=()=>{
+  if(!falling){r0=Math.max(dist,8);fc=Math.sqrt(r0**3/8);etaMax=Math.acos(2*2.002/r0-1);tauMax=fc*(etaMax+Math.sin(etaMax));tau=0;tcoord=0;falling=true;$('fall').textContent='Reset'}
+  else{falling=false;dist=30;$('sLook').value=0;hint.textContent=hint0;$('fall').textContent='Fall in'}
+};
 const ptrs=new Map();let pinch=0;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);idle=0});
 cv.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);pinch=0});
@@ -125,10 +162,22 @@ const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 let last=performance.now();
 function frame(now){
-  const dt=(now-last)/1000;last=now;
+  const dt=Math.min(0.1,(now-last)/1000);last=now;
+  if(falling){
+    const slow=$('sSlow').checked,step=dt*(+$('sSpeed').value)/4,E=Math.sqrt(1-2/r0);
+    for(let i=0;i<4;i++){
+      const k=1-2/rOf(tau);
+      if(slow){tau=Math.min(tau+step*k/E,tauMax);tcoord+=step}
+      else{const d=Math.min(step,tauMax-tau);tau+=d;tcoord+=d*E/k}
+    }
+    
+    dist=rOf(tau);
+    hint.textContent='r = '+dist.toFixed(3)+' M. Your clock: '+tau.toFixed(1)+' M. Distant clock: '+tcoord.toFixed(1)+' M.'+(dist<2.01?(slow?' Frozen: this is as close as a distant observer ever sees you get.':' Horizon reached: the sim can’t follow you inside.'):'');
+  }
   if(!ptrs.size){idle+=dt;if(idle>2)yaw+=dt*0.08}
   const pos=[dist*Math.cos(pitch)*Math.sin(yaw),dist*Math.sin(pitch),-dist*Math.cos(pitch)*Math.cos(yaw)];
-  const f=norm(pos.map(x=>-x));const r=norm(cross([0,1,0],f));const u=cross(f,r);
+  const fin=norm(pos.map(x=>-x));const r=norm(cross([0,1,0],fin));const u0=cross(fin,r);
+  const la=+$('sLook').value;const f=fin.map((x,i)=>x*Math.cos(la)+u0[i]*Math.sin(la));const u=cross(f,r);
   gl.uniform2f(uRes,cv.width,cv.height);gl.uniform3fv(uCam,pos);gl.uniform3fv(uR,r);gl.uniform3fv(uU,u);gl.uniform3fv(uF,f);
   gl.uniform1f(uT,now/1000);
   gl.uniform1f(uOut,+$('sOut').value);gl.uniform1f(uGain,+$('sGain').value);gl.uniform1f(uDop,+$('sDop').value);
