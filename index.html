@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Schwarzschild black hole</title>
-<meta name="claude:search" content="Interactive real-time black hole simulation. Drag to orbit a Schwarzschild black hole with a glowing accretion disk, gravitational lensing, Doppler beaming and a free-fall mode toward the event horizon. Dark space scene with an orange disk, similar to the Interstellar Gargantua visuals. Also described as a black hole ray tracer.">
+<meta name="claude:search" content="Interactive real-time black hole simulation. Drag to orbit a Schwarzschild black hole with a glowing accretion disk, gravitational lensing, Doppler beaming a free-fall mode toward the event horizon and a guided explain mode with a warping spacetime grid. Dark space scene with an orange disk, similar to the Interstellar Gargantua visuals. Also described as a black hole ray tracer.">
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
 html,body{height:100%;margin:0;background:#000;overflow:hidden;color:#cfd3dc;font:14px/1.4 system-ui,sans-serif}
@@ -20,11 +20,26 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 #panel input{width:140px}
 #hud{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;gap:12px;pointer-events:none}
 #hud p{margin:0;max-width:30ch;opacity:.75}
-#q{pointer-events:auto;background:#14161c;color:#cfd3dc;border:1px solid #333845;border-radius:8px;padding:8px 12px;font:inherit}
-#q:focus-visible{outline:2px solid #ff9a4d}
+#q,#exBtn,#musBtn,#ex button{pointer-events:auto;cursor:pointer;background:#14161c;color:#cfd3dc;border:1px solid #333845;border-radius:8px;padding:8px 12px;font:inherit}
+#q:focus-visible,#exBtn:focus-visible,#musBtn:focus-visible,#ex button:focus-visible{outline:2px solid #ff9a4d}
+#exBtn{border-color:#ff9a4d}
+#fabric{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#ex{position:fixed;left:14px;right:14px;top:calc(14px + env(safe-area-inset-top,0px));max-width:520px;background:#14161cee;border:1px solid #333845;border-radius:12px;padding:14px 16px}
+#ex[hidden]{display:none}
+#ex h2{margin:0 0 4px;font-size:17px}
+#ex p{margin:0 0 10px}
+#ex .eq{color:#ff9a4d;font-size:13px}
+#ex .nav{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#ex button:disabled{opacity:.4}
+#musBtn[hidden]{display:none}
+#mus{position:fixed;right:14px;bottom:calc(70px + env(safe-area-inset-bottom,0px));width:200px;height:113px;border-radius:8px;overflow:hidden;border:1px solid #333845;background:#000}
+#mus[hidden]{display:none}
 </style></head><body>
 <canvas id="c"></canvas>
 <canvas id="glow"></canvas>
+<canvas id="fabric"></canvas>
+<div id="mus" hidden><div id="musPlayer"></div></div>
+<div id="ex" hidden><h2 id="exT"></h2><p class="eq" id="exE"></p><p id="exB"></p><div class="nav"><button id="exPrev">Back</button><span id="exC"></span><button id="exNext">Next</button><button id="exClose">Close</button></div></div>
 <details id="panel"><summary>Controls</summary>
 <label>Disk size<input type="range" id="sOut" min="8" max="22" step="0.5" value="14"></label>
 <label>Brightness<input type="range" id="sGain" min="0.3" max="2.5" step="0.05" value="1"></label>
@@ -57,7 +72,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 </ul>
 </details>
 </details>
-<div id="hud"><p id="hint">Drag to orbit. Pinch or scroll to zoom. Light rays are integrated through the Schwarzschild metric for every pixel.</p><button id="q">Quality: Med</button></div>
+<div id="hud"><p id="hint">Drag to orbit. Pinch or scroll to zoom. Light rays are integrated through the Schwarzschild metric for every pixel.</p><div style="display:flex;gap:8px;pointer-events:auto"><button id="musBtn" hidden>Music</button><button id="exBtn">Explain it</button><button id="q">Quality: Med</button></div></div>
 <script id="fs" type="x-shader/x-fragment">
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -158,6 +173,85 @@ cv.addEventListener('pointermove',e=>{
     if(pinch)dist=Math.max(12,Math.min(60,dist*pinch/d));pinch=d}
 });
 cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(12,Math.min(60,dist*Math.exp(e.deltaY*0.001)))},{passive:false});
+const fab=$('fabric'),fx=fab.getContext('2d');
+function fsize(){const d=Math.min(devicePixelRatio||1,2);fab.width=Math.round(innerWidth*d);fab.height=Math.round(innerHeight*d);fx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',fsize);fsize();
+const D={M:0,fa:1,ga:0,paths:0,photon:0,hor:0,shade:0,pitch:0.5,dist:42};
+const STEPS=[
+{t:'Space is a stretchy sheet',eq:'',x:'Picture empty space as a stretchy sheet. Far from anything heavy it stays flat, and light and rocks travel in straight lines across it.'},
+{t:'Add something heavy',eq:'Einstein field equations',x:'Einstein\u2019s field equations boil down to one idea: matter tells space how to curve, and curved space tells matter how to move. Watch the sheet sink as the mass piles up.',M:0.5},
+{t:'Keep going until it has an edge',eq:'Schwarzschild solution',x:'In 1916 Schwarzschild solved Einstein\u2019s equations exactly for one round, non-spinning lump. Squeeze enough mass into a small enough space and the dent becomes a funnel with an edge: the horizon, or Schwarzschild radius. Even light can\u2019t climb back out.',M:1,hor:1},
+{t:'Light takes the straightest path',eq:'Geodesic equation',x:'Light always takes the straightest path available. On bent ground, straight paths curve. Nothing is pulling the light. The ground it walks on is curved. Most rays slingshot past, the red ones fall in.',M:1,hor:1,paths:1},
+{t:'Where light can orbit',eq:'Photon sphere',x:'At 1.5 times the horizon radius, light can circle the hole like a marble going round a funnel. Closer in it spirals down, farther out it can still escape. That\u2019s why the dark shadow in the final view is about 2.6 times wider than the horizon itself.',M:1,hor:1,paths:1,photon:1},
+{t:'Time slows down too',eq:'Gravitational time dilation',x:'The deeper you go, the slower clocks tick. The grid fades toward the horizon because time there is almost stopped, as seen from far away. That\u2019s why someone watching you fall sees you freeze at the edge.',M:1,hor:1,shade:1},
+{t:'Where this picture lies',eq:'Flamm\u2019s paraboloid',x:'The sheet is a map of stretched distances, drawn with a shape called Flamm\u2019s paraboloid. \u201cDown\u201d isn\u2019t a real direction, and the sheet shows only space, one flat slice of it. The time-bending part can\u2019t fit on a sheet. Treat it as a useful lie.',M:1,hor:1},
+{t:'Now look from outside',eq:'Geodesic equation, once per pixel',x:'Bend every light ray on its way to your eye through that funnel and you get this: the dark shadow, the disk wrapping over the top, stars smeared into arcs. The main view has been doing exactly this all along.',M:1,fa:0,ga:1,pitch:0.12,dist:30}
+].map(s=>Object.assign({},D,s));
+let explain=false,si=0,T=Object.assign({},D);
+const S={M:0,fa:0,ga:1,paths:0,photon:0,hor:0,shade:0};
+const PATHS=[4.6,5.19,6,7.5,10,14].map(b=>{
+  let u=1/28,phi=0,w=Math.sqrt(Math.max(1/(b*b)-u*u+2*u*u*u,0));const pts=[];
+  const F=(a,c)=>[c,3*a*a-a];
+  for(let i=0;i<1500;i++){
+    pts.push([1/u,phi]);
+    const d=0.02,k1=F(u,w),k2=F(u+d/2*k1[0],w+d/2*k1[1]),k3=F(u+d/2*k2[0],w+d/2*k2[1]),k4=F(u+d*k3[0],w+d*k3[1]);
+    u+=d/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]);w+=d/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]);phi+=d;
+    if(u>=0.5)break;if(u<1/28&&i>10)break;
+  }
+  return pts;
+});
+function drawFabric(pos,f,r,u,now){
+  const W=innerWidth,H=innerHeight;fx.clearRect(0,0,W,H);
+  if(!explain||S.fa<0.01)return;
+  const M=Math.max(S.M,0.001),fov=+$('sFov').value,R0=Math.max(2*M,0.35),A=S.fa;
+  const zf=q=>2*Math.sqrt(2*M*Math.max(q-2*M,0)),base=zf(30),Y=q=>zf(q)-base;
+  const P=(x,y,z)=>{const a=x-pos[0],b=y-pos[1],c=z-pos[2],zc=a*f[0]+b*f[1]+c*f[2];if(zc<0.5)return null;
+    return [W/2+(a*r[0]+b*r[1]+c*r[2])/zc*fov*H/2,H/2-(a*u[0]+b*u[1]+c*u[2])/zc*fov*H/2]};
+  const br=q=>1-S.shade*(1-Math.sqrt(Math.max(1-2*M/q,0)));
+  const col=(b,a)=>`rgba(${Math.round(90+100*b)},${Math.round(140+90*b)},255,${a})`;
+  const seg=(p,q,c)=>{if(p&&q){fx.strokeStyle=c;fx.beginPath();fx.moveTo(p[0],p[1]);fx.lineTo(q[0],q[1]);fx.stroke()}};
+  fx.lineWidth=1;
+  for(let k=1;k<16;k++){const q=R0+0.12*k*k,y=Y(q),c=col(br(q),0.6*A);let pv=null;
+    for(let i=0;i<=96;i++){const t=i/96*6.2832,p=P(q*Math.cos(t),y,q*Math.sin(t));seg(pv,p,c);pv=p}}
+  for(let s=0;s<28;s++){const t=s/28*6.2832,ct=Math.cos(t),st=Math.sin(t);let pv=null;
+    for(let j=0;j<=40;j++){const q=R0+27*(j/40)**2,p=P(q*ct,Y(q),q*st);seg(pv,p,col(br(q),0.5*A));pv=p}}
+  const ring=(q,c,lw)=>{fx.lineWidth=lw;const y=Y(q);let pv=null;for(let i=0;i<=120;i++){const t=i/120*6.2832,p=P(q*Math.cos(t),y,q*Math.sin(t));seg(pv,p,c);pv=p}};
+  if(S.hor>0.01)ring(R0,`rgba(255,255,255,${S.hor*A*(0.7+0.3*Math.sin(now/300))})`,2.5);
+  if(S.photon>0.01)ring(3*M,`rgba(255,154,77,${S.photon*A})`,2.5);
+  if(S.hor<0.9&&S.M>0.02){const p=P(0,Y(R0),0);if(p){fx.fillStyle=`rgba(255,154,77,${(1-S.hor)*A*Math.min(1,S.M*4)})`;fx.beginPath();fx.arc(p[0],p[1],3+8*Math.min(S.M,1),0,6.2832);fx.fill()}}
+  if(S.paths>0.01){PATHS.forEach((pts,n)=>{for(const sg of [1,-1]){
+    fx.strokeStyle=n<2?`rgba(255,110,80,${0.9*S.paths*A})`:`rgba(255,205,130,${0.9*S.paths*A})`;fx.lineWidth=1.6;fx.beginPath();let on=false;
+    for(const [rr,ph] of pts){const q=rr*M,t=ph+Math.PI,p=P(q*Math.cos(t),Y(q),sg*q*Math.sin(t));if(p){if(on)fx.lineTo(p[0],p[1]);else fx.moveTo(p[0],p[1]);on=true}}
+    fx.stroke();
+    const [rr,ph]=pts[Math.floor(((now/1000*0.3+n*0.17)%1)*pts.length)],q=rr*M,t=ph+Math.PI,p=P(q*Math.cos(t),Y(q),sg*q*Math.sin(t));
+    if(p){fx.fillStyle=`rgba(255,255,255,${S.paths*A})`;fx.beginPath();fx.arc(p[0],p[1],3,0,6.2832);fx.fill()}
+  }})}
+}
+const musBtn=$('musBtn');
+if(location.hostname.endsWith('github.io'))musBtn.hidden=false;
+let yt=null,ytOn=false;
+function ytLoad(){return new Promise(res=>{if(window.YT&&YT.Player)return res();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';window.onYouTubeIframeAPIReady=res;document.head.appendChild(s)})}
+musBtn.onclick=async()=>{
+  if(!ytOn){
+    ytOn=true;musBtn.textContent='Music: on';$('mus').hidden=false;
+    if(!yt){await ytLoad();yt=new YT.Player('musPlayer',{videoId:'-VzyB87A08U',width:'200',height:'113',playerVars:{start:25,end:121,playsinline:1,rel:0},events:{onReady:e=>e.target.playVideo(),onStateChange:e=>{if(e.data===0){e.target.seekTo(25,true);e.target.playVideo()}}}})}
+    else yt.playVideo();
+  }else{ytOn=false;musBtn.textContent='Music';if(yt)yt.pauseVideo();$('mus').hidden=true}
+};
+const ex=$('ex');
+function setStep(i){si=Math.max(0,Math.min(STEPS.length-1,i));const s=STEPS[si];T=Object.assign({},s);
+  $('exT').textContent=s.t;$('exE').textContent=s.eq?'Equation: '+s.eq:'';$('exE').style.display=s.eq?'':'none';$('exB').textContent=s.x;
+  $('exC').textContent=(si+1)+' / '+STEPS.length;$('exPrev').disabled=si===0;$('exNext').textContent=si===STEPS.length-1?'Explore':'Next'}
+function openEx(){
+  if(falling)$('fall').click();
+  explain=true;ex.hidden=false;$('panel').style.display='none';hint.style.display='none';
+  Object.assign(S,{M:0,fa:0,ga:1,paths:0,photon:0,hor:0,shade:0});setStep(0)}
+function closeEx(){
+  explain=false;ex.hidden=true;$('panel').style.display='';hint.style.display='';pitch=0.12;dist=30;
+  cv.style.opacity=1;glow.style.opacity=$('sGlow').value;fx.clearRect(0,0,innerWidth,innerHeight)}
+$('exBtn').onclick=openEx;$('exClose').onclick=closeEx;
+$('exPrev').onclick=()=>setStep(si-1);
+$('exNext').onclick=()=>{if(si===STEPS.length-1)closeEx();else setStep(si+1)};
 const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 let last=performance.now();
@@ -175,6 +269,7 @@ function frame(now){
     hint.textContent='r = '+dist.toFixed(3)+' M. Your clock: '+tau.toFixed(1)+' M. Distant clock: '+tcoord.toFixed(1)+' M.'+(dist<2.01?(slow?' Frozen: this is as close as a distant observer ever sees you get.':' Horizon reached: the sim can’t follow you inside.'):'');
   }
   if(!ptrs.size){idle+=dt;if(idle>2)yaw+=dt*0.08}
+  if(explain){const k=Math.min(1,dt*3);for(const n in S)S[n]+=(T[n]-S[n])*k;if(!ptrs.size){const c=Math.min(1,dt*1.5);pitch+=(T.pitch-pitch)*c;dist+=(T.dist-dist)*c}}
   const pos=[dist*Math.cos(pitch)*Math.sin(yaw),dist*Math.sin(pitch),-dist*Math.cos(pitch)*Math.cos(yaw)];
   const fin=norm(pos.map(x=>-x));const r=norm(cross([0,1,0],fin));const u0=cross(fin,r);
   const la=+$('sLook').value;const f=fin.map((x,i)=>x*Math.cos(la)+u0[i]*Math.sin(la));const u=cross(f,r);
@@ -182,8 +277,10 @@ function frame(now){
   gl.uniform1f(uT,now/1000);
   gl.uniform1f(uOut,+$('sOut').value);gl.uniform1f(uGain,+$('sGain').value);gl.uniform1f(uDop,+$('sDop').value);
   gl.uniform1f(uSpin,+$('sSpin').value);gl.uniform1f(uFov,+$('sFov').value);
-  gl.drawArrays(gl.TRIANGLES,0,3);
-  gctx.drawImage(cv,0,0,glow.width,glow.height);glow.style.opacity=$('sGlow').value;requestAnimationFrame(frame)
+  cv.style.opacity=explain?S.ga:1;
+  if(!explain||S.ga>0.01)gl.drawArrays(gl.TRIANGLES,0,3);
+  drawFabric(pos,f,r,u,now);
+  gctx.drawImage(cv,0,0,glow.width,glow.height);glow.style.opacity=$('sGlow').value*(explain?S.ga:1);requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);
 </script></body></html>
