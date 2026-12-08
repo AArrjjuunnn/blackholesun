@@ -86,7 +86,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec2 uRes; uniform vec3 uCam,uR,uU,uF; uniform float uT,uOut,uGain,uDop,uSpin,uFov,uMode,uPeel;
+uniform vec2 uRes; uniform vec3 uCam,uR,uU,uF; uniform float uT,uOut,uGain,uDop,uSpin,uFov,uMode,uPeel,uFog;
 float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 float h2d(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
@@ -117,7 +117,7 @@ void main(){
       float ay=abs(p.y),rho=length(p.xz),w=0.45+0.07*ay;
       if(ay>2.5&&ay<80.0&&rho<w*3.0){
         float jb=1.0/(2.29*(1.0-0.9*dot(vec3(0.0,sign(p.y),0.0),-normalize(v))));
-        em+=vec3(0.55,0.72,1.0)*exp(-rho*rho/(w*w))*(0.55+0.45*sin(ay*0.9-uT*4.0))*exp(-ay*0.025)*(0.5+1.2*jb)*dt*0.45;
+        em+=vec3(0.55,0.72,1.0)*exp(-rho*rho/(w*w))*(0.55+0.45*sin(ay*0.9-uT*4.0+2.0*atan(p.z,p.x)))*exp(-ay*0.025)*(0.5+1.2*jb)*dt*0.45;
       }
     }
     if(p.y*pn.y<0.0&&(uMode<0.5||uMode>1.5)){
@@ -131,7 +131,7 @@ void main(){
         float k=6.0/rh;
         float T=pow(k,0.75)*g;
         float I=pow(k,1.2)*pow(g,3.0)*1.5;
-        float ang=uT*uSpin*8.0*pow(rh,-1.5);
+        float ang=uT*uSpin*8.0*pow(rh,-1.5)*((uMode>1.5&&uMode<2.5)?3.5:1.0);
         float cs=cos(ang),sn=sin(ang);
         vec2 qd=vec2(cs*hp.x-sn*hp.z,sn*hp.x+cs*hp.z);
         I*=0.25+1.5*fbm(qd*1.1)*(0.8+0.2*sin(rh*5.0));
@@ -159,7 +159,7 @@ void main(){
     }
     p=pn; v=vn;
   }
-  col+=em;col=1.0-exp(-col*1.3);
+  col+=em;col=1.0-exp(-col*1.3);col=mix(col,vec3(0.85,0.2,0.07),uFog);
   gl_FragColor=vec4(pow(col,vec3(0.9)),1.0);
 }
 </script>
@@ -177,7 +177,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 const loc=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
 const U=n=>gl.getUniformLocation(pr,n);
-const uOut=U('uOut'),uGain=U('uGain'),uDop=U('uDop'),uSpin=U('uSpin'),uFov=U('uFov'),uMode=U('uMode'),uPeel=U('uPeel');
+const uOut=U('uOut'),uGain=U('uGain'),uDop=U('uDop'),uSpin=U('uSpin'),uFov=U('uFov'),uMode=U('uMode'),uPeel=U('uPeel'),uFog=U('uFog');
 const $=id=>document.getElementById(id);
 const glow=$('glow'),gctx=glow.getContext('2d');
 const uRes=U('uRes'),uCam=U('uCam'),uR=U('uR'),uU=U('uU'),uF=U('uF'),uT=U('uT');
@@ -192,8 +192,8 @@ let yaw=0,pitch=0.12,dist=30,idle=0;
 let falling=false,tau=0,tcoord=0,r0=30,fc=0,etaMax=0,tauMax=0;const hint0=hint.textContent;
 const rOf=ta=>{let lo=0,hi=etaMax;for(let i=0;i<30;i++){const m=(lo+hi)/2;if(fc*(m+Math.sin(m))<ta)lo=m;else hi=m}return r0/2*(1+Math.cos((lo+hi)/2))};
 $('fall').onclick=()=>{
-  if(!falling){r0=Math.max(dist,8);fc=Math.sqrt(r0**3/8);etaMax=Math.acos(2*2.002/r0-1);tauMax=fc*(etaMax+Math.sin(etaMax));tau=0;tcoord=0;falling=true;$('fall').textContent='Reset'}
-  else{falling=false;dist=30;$('sLook').value=0;hint.textContent=obj?OBJ[obj].line:hint0;$('fall').textContent='Fall in'}
+  if(!falling){r0=Math.max(dist,8);fc=Math.sqrt(r0**3/8);etaMax=Math.acos(2*2.002/r0-1);tauMax=fc*(etaMax+Math.sin(etaMax));tau=0;tcoord=0;whT=0;falling=true;$('fall').textContent='Reset'}
+  else{falling=false;dist=30;$('sLook').value=0;hint.textContent=obj?OBJ[obj].line:hint0;$('fall').textContent=obj===1?'Try to reach it':'Fall in'}
 };
 const ptrs=new Map();let pinch=0;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);idle=0});
@@ -210,8 +210,8 @@ cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(12,Math.min(60,
 const fab=$('fabric'),fx=fab.getContext('2d');
 function fsize(){const d=Math.min(devicePixelRatio||1,2);fab.width=Math.round(innerWidth*d);fab.height=Math.round(innerHeight*d);fx.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',fsize);fsize();
-const D={M:0,fa:1,ga:0,paths:0,photon:0,hor:0,shade:0,pitch:0.5,dist:42};
-const STEPS=[
+const D={M:0,fa:1,ga:0,paths:0,photon:0,hor:0,shade:0,pitch:0.5,dist:42,mirror:0,peel:0,orbit:0,jet:0,shell:0,flow:0};
+const TOUR0=[
 {t:'Space is a stretchy sheet',eq:'',x:'Picture empty space as a stretchy sheet. Far from anything heavy it stays flat, and light and rocks travel in straight lines across it.'},
 {t:'Add something heavy',eq:'Einstein field equations',x:'Einstein\u2019s field equations boil down to one idea: matter tells space how to curve, and curved space tells matter how to move. Watch the sheet sink as the mass piles up.',M:0.5},
 {t:'Keep going until it has an edge',eq:'Schwarzschild solution',x:'In 1916 Schwarzschild solved Einstein\u2019s equations exactly for one round, non-spinning lump. Squeeze enough mass into a small enough space and the dent becomes a funnel with an edge: the horizon, or Schwarzschild radius. Even light can\u2019t climb back out.',M:1,hor:1},
@@ -221,8 +221,55 @@ const STEPS=[
 {t:'Where this picture lies',eq:'Flamm\u2019s paraboloid',x:'The sheet is a map of stretched distances, drawn with a shape called Flamm\u2019s paraboloid. \u201cDown\u201d isn\u2019t a real direction, and the sheet shows only space, one flat slice of it. The time-bending part can\u2019t fit on a sheet. Treat it as a useful lie.',M:1,hor:1},
 {t:'Now look from outside',eq:'Geodesic equation, once per pixel',x:'Bend every light ray on its way to your eye through that funnel and you get this: the dark shadow, the disk wrapping over the top, stars smeared into arcs. The main view has been doing exactly this all along.',M:1,fa:0,ga:1,pitch:0.12,dist:30}
 ].map(s=>Object.assign({},D,s));
+const DR=Object.assign({},D,{M:1,fa:0,ga:1,pitch:0.12,dist:30});
+const mk=a=>a.map(s=>Object.assign({},DR,s));
+const TOUR1=mk([
+{t:'A black hole played backwards',eq:'Schwarzschild solution',x:'Einstein\u2019s equations work just as well with time running backwards. Rewind a black hole and everything that fell in comes flying back out. That reversed object is called a white hole.'},
+{t:'The mirror twin',eq:'Einstein\u2013Rosen bridge',x:'Follow the exact solution all the way and the funnel doesn\u2019t end. It continues into a mirror-image funnel on the other side, joined at the throat. One side is a black hole, the other a white hole. Einstein and Rosen worked this out in 1935.',fa:1,ga:0,hor:1,mirror:1,pitch:0.25,dist:75},
+{t:'A one-way door out',eq:'Geodesic equation',x:'A black hole is a one-way door in. A white hole is a one-way door out: every path leads away from it, and nothing from outside can ever reach its edge. From a distance it bends light exactly like a black hole.'},
+{t:'Why we doubt they exist',eq:'',x:'Nobody has ever seen one. A white hole would have to have existed since the start of the universe, and calculations suggest even a little matter falling toward it would turn it into a black hole. Most physicists treat them as mathematical curiosities, not real objects.'},
+{t:'What you are looking at',eq:'',x:'This view is an illustration: the same bent light as a black hole, with a white-hot surface and matter streaming outward in pulses. Some speculative theories wonder whether a dying black hole could become a white hole, but that is an open idea, not an observation.'}
+]);
+const TOUR2=mk([
+{t:'A black hole that is feeding',eq:'',x:'Gas falling toward a supermassive black hole almost never drops straight in. It has too much sideways motion, so it piles up into a spinning disk first.'},
+{t:'Why the disk is so bright',eq:'Shakura\u2013Sunyaev disk model',x:'Layers of gas rub against each other and heat up to millions of degrees. Near the hole, several percent of the gas\u2019s mass can end up as light, compared with under 1 percent for fusion in a star. That is how a quasar can outshine its entire galaxy.'},
+{t:'One side is brighter',eq:'Relativistic Doppler beaming',x:'The side of the disk rushing toward you is boosted and bluer, and the side moving away is dimmed. That is why the glow looks lopsided. The same maths applies to the jets.',pitch:0.25},
+{t:'Twin jets',eq:'Blandford\u2013Znajek process',x:'Twisted magnetic fields near a spinning black hole can launch two beams of plasma at nearly the speed of light. Exactly how, and why only some quasars do it, is still debated. The swirl here is animation, not true black hole spin (that needs the Kerr solution), so the jets are drawn along an arbitrary vertical axis.',pitch:0.15,dist:36},
+{t:'Look straight down the jet',eq:'Unified model of active galaxies',x:'A jet pointing toward you looks enormously brighter than the same jet seen from the side. Astronomers once treated these as different kinds of object, and much of that variety is now explained by viewing angle.',pitch:1.15,dist:34}
+]);
+const TOUR3=mk([
+{t:'A mystery in red',eq:'',x:'JWST keeps finding tiny, very red, very bright dots in the early universe, nicknamed little red dots. Nobody agreed on what they were. This one looks like a ball of red light with no obvious engine.',peel:0},
+{t:'Too bright to be a star',eq:'',x:'MoM-BH*-1 has the size and glow of a giant star, but the discovery team says it puts out about 100 billion times more energy than any star can physically produce. Fusion can\u2019t do that. A growing black hole can.',peel:0},
+{t:'Peel it open',eq:'Accretion',x:'Cut away the gas and the proposed engine appears: a black hole about 100,000 times the mass of the Sun, feeding on gas. The disk and the dark shadow are what you already know from the black hole view.',peel:0.62},
+{t:'Why the gas glows like a star',eq:'Radiative transfer',x:'The cocoon is so dense that light can\u2019t escape directly. It gets absorbed and re-emitted again and again until it leaves from a surface, like the surface of a star. That surface is cool and red, which is why the dot looks red.',peel:0},
+{t:'Still just a model',eq:'',x:'Nobody has photographed a black hole inside a cocoon. This is the best-fit model for the JWST data, and new observations may confirm or change it. In reality the cocoon is thousands of times wider than the hole\u2019s horizon, so the scale here is a cheat.',peel:0.4}
+]);
+const patch=(Tr,ps)=>ps.forEach((p,i)=>Object.assign(Tr[i],p));
+patch(TOUR1,[
+{fa:1,ga:0,hor:1,flow:-1,pitch:0.5,dist:42},
+{},
+{fa:1,ga:0,hor:1,flow:1,pitch:0.5,dist:42},
+{fa:1,ga:0,hor:1,pitch:0.5,dist:42},
+{}
+]);
+patch(TOUR2,[
+{fa:1,ga:0,hor:1,orbit:1,pitch:0.5,dist:42},
+{fa:1,ga:0,hor:1,orbit:1,shade:1,pitch:0.45,dist:40},
+{},
+{fa:1,ga:0,hor:1,orbit:1,jet:1,pitch:0.3,dist:62},
+{}
+]);
+patch(TOUR3,[
+{},
+{fa:1,ga:0,hor:1,shell:1,pitch:0.4,dist:52},
+{},
+{fa:1,ga:0,hor:1,shell:1,orbit:1,pitch:0.4,dist:52},
+{}
+]);
+const TOURS=[TOUR0,TOUR1,TOUR2,TOUR3];
+let STEPS=TOUR0;
 let explain=false,si=0,T=Object.assign({},D);
-const S={M:0,fa:0,ga:1,paths:0,photon:0,hor:0,shade:0};
+const S={M:0,fa:0,ga:1,paths:0,photon:0,hor:0,shade:0,mirror:0,peel:0,orbit:0,jet:0,shell:0,flow:0};
 const PATHS=[4.6,5.19,6,7.5,10,14].map(b=>{
   let u=1/28,phi=0,w=Math.sqrt(Math.max(1/(b*b)-u*u+2*u*u*u,0));const pts=[];
   const F=(a,c)=>[c,3*a*a-a];
@@ -250,6 +297,26 @@ function drawFabric(pos,f,r,u,now){
   for(let s=0;s<28;s++){const t=s/28*6.2832,ct=Math.cos(t),st=Math.sin(t);let pv=null;
     for(let j=0;j<=40;j++){const q=R0+27*(j/40)**2,p=P(q*ct,Y(q),q*st);seg(pv,p,col(br(q),0.5*A));pv=p}}
   const ring=(q,c,lw)=>{fx.lineWidth=lw;const y=Y(q);let pv=null;for(let i=0;i<=120;i++){const t=i/120*6.2832,p=P(q*Math.cos(t),y,q*Math.sin(t));seg(pv,p,c);pv=p}};
+  if(S.mirror>0.01){const Ym=q=>-zf(q)-base,cm=(b,a)=>`rgba(255,${Math.round(150+60*b)},${Math.round(110+60*b)},${a})`;
+    for(let k=1;k<16;k++){const q=R0+0.12*k*k,y=Ym(q),c=cm(br(q),0.6*A*S.mirror);let pv=null;
+      for(let i=0;i<=96;i++){const t=i/96*6.2832,p=P(q*Math.cos(t),y,q*Math.sin(t));seg(pv,p,c);pv=p}}
+    for(let s=0;s<28;s++){const t=s/28*6.2832,ct=Math.cos(t),st=Math.sin(t);let pv=null;
+      for(let j=0;j<=40;j++){const q=R0+27*(j/40)**2,p=P(q*ct,Ym(q),q*st);seg(pv,p,cm(br(q),0.5*A*S.mirror));pv=p}}}
+  if(S.orbit>0.01){for(let n=0;n<70;n++){const rr=6+8*((n*0.6180339)%1),ang=n*2.399963+now/1000*4.0*Math.pow(rr,-1.5);
+    const q=rr*M,p=P(q*Math.cos(ang),Y(q),q*Math.sin(ang));
+    if(p){const h=Math.min(1,6/rr);fx.fillStyle=`rgba(${Math.round(255-60*h)},${Math.round(150+90*h)},${Math.round(90+150*h)},${0.9*S.orbit*A})`;fx.beginPath();fx.arc(p[0],p[1],2.2,0,6.2832);fx.fill()}}}
+  if(S.jet>0.01){const y0=Y(R0);for(const sg of [1,-1]){
+    fx.strokeStyle=`rgba(140,190,255,${0.8*S.jet*A})`;fx.lineWidth=2.5;fx.beginPath();let on=false;
+    for(let i=0;i<=24;i++){const p=P(0,y0+sg*i/24*38,0);if(p){if(on)fx.lineTo(p[0],p[1]);else fx.moveTo(p[0],p[1]);on=true}}
+    fx.stroke();
+    for(let n=0;n<6;n++){const dy=((now/1000*0.4+n/6)%1)*38,p=P(0,y0+sg*dy,0);if(p){fx.fillStyle=`rgba(220,235,255,${S.jet*A})`;fx.beginPath();fx.arc(p[0],p[1],3.5,0,6.2832);fx.fill()}}}}
+  if(S.shell>0.01){const Rs=16*M,y0=Y(R0),sc=`rgba(255,120,60,${0.8*S.shell*A})`;fx.lineWidth=2;
+    for(let c=0;c<3;c++){let pv=null;for(let i=0;i<=80;i++){const t=i/80*6.2832,ct=Math.cos(t)*Rs,st=Math.sin(t)*Rs;
+      const p=c===0?P(ct,y0,st):c===1?P(ct,y0+st,0):P(0,y0+ct,st);seg(pv,p,sc);pv=p}}}
+  if(Math.abs(S.flow)>0.01){const dir=S.flow>0?1:-1,al=Math.abs(S.flow);
+    for(let s=0;s<14;s++){const t=s/14*6.2832,ct=Math.cos(t),st=Math.sin(t);
+      for(let n=0;n<4;n++){let f=(now/1000*0.12+n/4+s*0.07)%1;if(dir<0)f=1-f;const q=R0+27*f*f,p=P(q*ct,Y(q),q*st);
+        if(p){fx.fillStyle=`rgba(255,235,200,${0.9*al*A})`;fx.beginPath();fx.arc(p[0],p[1],2.4,0,6.2832);fx.fill()}}}}
   if(S.hor>0.01)ring(R0,`rgba(255,255,255,${S.hor*A*(0.7+0.3*Math.sin(now/300))})`,2.5);
   if(S.photon>0.01)ring(3*M,`rgba(255,154,77,${S.photon*A})`,2.5);
   if(S.hor<0.9&&S.M>0.02){const p=P(0,Y(R0),0);if(p){fx.fillStyle=`rgba(255,154,77,${(1-S.hor)*A*Math.min(1,S.M*4)})`;fx.beginPath();fx.arc(p[0],p[1],3+8*Math.min(S.M,1),0,6.2832);fx.fill()}}
@@ -264,15 +331,28 @@ function drawFabric(pos,f,r,u,now){
 const OBJ=[
 {info:'The real thing, and the one you started with. Nothing that crosses the horizon comes back out. The dark shadow and the bright ring are light bent around it.',line:''},
 {info:'A white hole is the time-reverse of a black hole: a region nothing can enter, with matter and light pouring out. It falls out of the same equations (the full Schwarzschild solution), but nobody has ever seen one, and it is widely thought to be unstable or impossible to form. From outside it bends light exactly like a black hole. The difference is that it glows and sprays outward. Illustration, not a simulation.',line:'White hole (theoretical): the time-reverse of a black hole. Never observed.'},
-{info:'A quasar is a supermassive black hole swallowing gas so fast that its disk can outshine every star in its host galaxy. Some launch twin jets of plasma at nearly the speed of light along the spin axis, and the jet pointing at you looks brighter (relativistic beaming). This model has no spin, so the jet axis is just drawn vertical. Real quasars are far bigger and sit billions of light-years away. Illustration, not a simulation.',line:'Quasar: a supermassive black hole feeding so hard it outshines its galaxy.'},
+{info:'A quasar is a supermassive black hole swallowing gas so fast that its disk can outshine every star in its host galaxy. Some launch twin jets of plasma at nearly the speed of light along the spin axis, and the jet pointing at you looks brighter (relativistic beaming). The swirl is animated, but the black hole itself isn\u2019t truly spinning in this model (that would need the Kerr solution), so the jet axis is just drawn vertical. Real quasars are far bigger and sit billions of light-years away. Illustration, not a simulation.',line:'Quasar: a supermassive black hole feeding so hard it outshines its galaxy.'},
 {info:'In 2026 astronomers reported MoM-BH*-1, seen by JWST as a very bright red dot a few hundred million years after the Big Bang. The best-fit picture is a black hole around 100,000 times the Sun\u2019s mass wrapped in a dense hydrogen cocoon roughly the size of the solar system, glowing like a star but powered by the black hole instead of fusion. It is a model fitted to the data, not a photo. Use the slider to peel the gas back. Scale cheat: the real envelope is thousands of times wider than the hole\u2019s horizon, drawn much smaller here so you can see both.',line:'Black hole star: a black hole wrapped in dense gas that glows like a star (JWST, 2026).'}
 ];
 let obj=0;
-function setObj(o){obj=o;document.querySelectorAll('#objs button').forEach(b=>b.classList.toggle('on',+b.dataset.o===o));
+function setObj(o){if(falling)$('fall').click();obj=o;document.querySelectorAll('#objs button').forEach(b=>b.classList.toggle('on',+b.dataset.o===o));
   $('objInfo').textContent=OBJ[o].info;$('peelRow').hidden=o!==3;if(o===3)$('sPeel').value=0.5;
-  if(!falling)hint.textContent=o?OBJ[o].line:hint0}
+  if(!falling){hint.textContent=o?OBJ[o].line:hint0;$('fall').textContent=o===1?'Try to reach it':'Fall in'}}
 document.querySelectorAll('#objs button').forEach(b=>b.onclick=()=>setObj(+b.dataset.o));
 setObj(0);
+const MASS=[10,10,1e9,1e5],MN=['10 solar-mass hole','white hole','billion-solar-mass hole','100,000 solar-mass hole'];
+let whT=0;
+function fmtT(s){return s<1e-3?(s*1e6).toFixed(0)+' \u00b5s':s<1?(s*1e3).toFixed(1)+' ms':s<120?s.toFixed(1)+' s':s<7200?(s/60).toFixed(1)+' min':s<172800?(s/3600).toFixed(1)+' hours':(s/86400).toFixed(1)+' days'}
+function fmtG(g){return g>=100?Math.round(g).toLocaleString()+' g':g>=0.01?g.toFixed(2)+' g':g.toExponential(1)+' g'}
+function hudText(){
+  const rm=Math.max(dist,2.001),sM=4.925e-6*MASS[obj],tid=1.5e-8*Math.pow(1e9/MASS[obj],2)/Math.pow(rm,3);
+  if(obj===1){const pr=Math.max(0,(r0-dist)/(r0-2.5));return 'r = '+dist.toFixed(2)+' M. Outflow pressure: '+(pr>0.9?'overwhelming':pr>0.5?'strong':'building')+'. Nothing gets in: you can\u2019t reach the surface.'}
+  let s='r = '+dist.toFixed(2)+' M ('+MN[obj]+'). Your clock: '+fmtT(tau*sM)+'. Distant clock: '+fmtT(tcoord*sM)+'. Stretch across your body: '+fmtG(tid)+'.';
+  if(obj===0&&tid>1000)s+=' Already fatal.';
+  if(obj===2)s+=' Gentle: you could cross without noticing.';
+  if(obj===3)s+=dist<16?' Inside the gas: opaque, like diving into a star.':' Outside the cocoon.';
+  if(dist<2.01)s+=$('sSlow').checked?' Frozen for a distant observer.':' Horizon reached: the sim can\u2019t follow you inside.';
+  return s}
 const musBtn=$('musBtn');
 if(location.hostname.endsWith('github.io'))musBtn.hidden=false;
 let yt=null,ytOn=false;
@@ -286,12 +366,12 @@ musBtn.onclick=async()=>{
 };
 const ex=$('ex');
 function setStep(i){si=Math.max(0,Math.min(STEPS.length-1,i));const s=STEPS[si];T=Object.assign({},s);
-  $('exT').textContent=s.t;$('exE').textContent=s.eq?'Equation: '+s.eq:'';$('exE').style.display=s.eq?'':'none';$('exB').textContent=s.x;
+  $('exT').textContent=s.t;$('exE').textContent=s.eq?'Look up: '+s.eq:'';$('exE').style.display=s.eq?'':'none';$('exB').textContent=s.x;
   $('exC').textContent=(si+1)+' / '+STEPS.length;$('exPrev').disabled=si===0;$('exNext').textContent=si===STEPS.length-1?'Explore':'Next'}
 function openEx(){
-  if(falling)$('fall').click();setObj(0);
+  if(falling)$('fall').click();
   explain=true;ex.hidden=false;$('panel').style.display='none';hint.style.display='none';
-  Object.assign(S,{M:0,fa:0,ga:1,paths:0,photon:0,hor:0,shade:0});setStep(0)}
+  Object.assign(S,{M:0,fa:0,ga:1,paths:0,photon:0,hor:0,shade:0,mirror:0,peel:obj===3?0.5:0,orbit:0,jet:0,shell:0,flow:0});STEPS=TOURS[obj];setStep(0)}
 function closeEx(){
   explain=false;ex.hidden=true;$('panel').style.display='';hint.style.display='';pitch=0.12;dist=30;
   cv.style.opacity=1;glow.style.opacity=$('sGlow').value;fx.clearRect(0,0,innerWidth,innerHeight)}
@@ -311,9 +391,10 @@ function frame(now){
       else{const d=Math.min(step,tauMax-tau);tau+=d;tcoord+=d*E/k}
     }
     
-    dist=rOf(tau);
+    if(obj===1){whT+=dt*(+$('sSpeed').value);const wk=Math.exp(-whT/25);dist=2.5+(r0-2.5)*wk+Math.sin(now/90)*0.06*(1-wk)}else dist=rOf(tau);
     hint.textContent='r = '+dist.toFixed(3)+' M. Your clock: '+tau.toFixed(1)+' M. Distant clock: '+tcoord.toFixed(1)+' M.'+(dist<2.01?(slow?' Frozen: this is as close as a distant observer ever sees you get.':' Horizon reached: the sim can’t follow you inside.'):'');
   }
+  if(falling)hint.textContent=hudText();
   if(!ptrs.size){idle+=dt;if(idle>2)yaw+=dt*0.08}
   if(explain){const k=Math.min(1,dt*3);for(const n in S)S[n]+=(T[n]-S[n])*k;if(!ptrs.size){const c=Math.min(1,dt*1.5);pitch+=(T.pitch-pitch)*c;dist+=(T.dist-dist)*c}}
   const pos=[dist*Math.cos(pitch)*Math.sin(yaw),dist*Math.sin(pitch),-dist*Math.cos(pitch)*Math.cos(yaw)];
@@ -322,7 +403,7 @@ function frame(now){
   gl.uniform2f(uRes,cv.width,cv.height);gl.uniform3fv(uCam,pos);gl.uniform3fv(uR,r);gl.uniform3fv(uU,u);gl.uniform3fv(uF,f);
   gl.uniform1f(uT,now/1000);
   gl.uniform1f(uOut,+$('sOut').value);gl.uniform1f(uGain,+$('sGain').value);gl.uniform1f(uDop,+$('sDop').value);
-  gl.uniform1f(uSpin,+$('sSpin').value);gl.uniform1f(uFov,+$('sFov').value);gl.uniform1f(uMode,obj);gl.uniform1f(uPeel,+$('sPeel').value);
+  gl.uniform1f(uSpin,+$('sSpin').value);gl.uniform1f(uFov,+$('sFov').value);gl.uniform1f(uMode,obj);gl.uniform1f(uPeel,explain?S.peel:+$('sPeel').value);gl.uniform1f(uFog,(obj===3&&falling)?Math.min(0.9,Math.max(0,(16-dist)/12)):0);
   cv.style.opacity=explain?S.ga:1;
   if(!explain||S.ga>0.01)gl.drawArrays(gl.TRIANGLES,0,3);
   drawFabric(pos,f,r,u,now);
