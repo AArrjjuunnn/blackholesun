@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Schwarzschild black hole</title>
-<meta name="claude:search" content="Interactive real-time black hole simulation. Drag to orbit a Schwarzschild black hole with a glowing accretion disk, gravitational lensing, Doppler beaming a free-fall mode toward the event horizon and a guided explain mode with a warping spacetime grid. Dark space scene with an orange disk, similar to the Interstellar Gargantua visuals. Also described as a black hole ray tracer.">
+<meta name="claude:search" content="Interactive real-time black hole simulation. Drag to orbit a Schwarzschild black hole with a glowing accretion disk, gravitational lensing, Doppler beaming a free-fall mode toward the event horizon a guided explain mode with a warping spacetime grid, and gallery objects: a white hole, a quasar and a JWST black hole star. Dark space scene with an orange disk, similar to the Interstellar Gargantua visuals. Also described as a black hole ray tracer.">
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
 html,body{height:100%;margin:0;background:#000;overflow:hidden;color:#cfd3dc;font:14px/1.4 system-ui,sans-serif}
@@ -32,6 +32,10 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 #ex .nav{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #ex button:disabled{opacity:.4}
 #musBtn[hidden]{display:none}
+#panel label[hidden]{display:none}
+.objs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.objs button{background:#14161c;color:#cfd3dc;border:1px solid #333845;border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}
+.objs button.on{border-color:#ff9a4d;color:#fff}
 #mus{position:fixed;right:14px;bottom:calc(70px + env(safe-area-inset-bottom,0px));width:200px;height:113px;border-radius:8px;overflow:hidden;border:1px solid #333845;background:#000}
 #mus[hidden]{display:none}
 </style></head><body>
@@ -41,6 +45,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 <div id="mus" hidden><div id="musPlayer"></div></div>
 <div id="ex" hidden><h2 id="exT"></h2><p class="eq" id="exE"></p><p id="exB"></p><div class="nav"><button id="exPrev">Back</button><span id="exC"></span><button id="exNext">Next</button><button id="exClose">Close</button></div></div>
 <details id="panel"><summary>Controls</summary>
+<div class="objs" id="objs"><button data-o="0">Black hole</button><button data-o="1">White hole</button><button data-o="2">Quasar</button><button data-o="3">BH star</button></div>
+<p class="note" id="objInfo"></p>
+<label id="peelRow" hidden>Peel back the gas<input type="range" id="sPeel" min="0" max="1" step="0.02" value="0.5"></label>
 <label>Disk size<input type="range" id="sOut" min="8" max="22" step="0.5" value="14"></label>
 <label>Brightness<input type="range" id="sGain" min="0.3" max="2.5" step="0.05" value="1"></label>
 <label>Doppler<input type="range" id="sDop" min="0" max="1" step="0.05" value="1"></label>
@@ -79,25 +86,41 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec2 uRes; uniform vec3 uCam,uR,uU,uF; uniform float uT,uOut,uGain,uDop,uSpin,uFov;
+uniform vec2 uRes; uniform vec3 uCam,uR,uU,uF; uniform float uT,uOut,uGain,uDop,uSpin,uFov,uMode,uPeel;
 float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 float h2d(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(h2d(i),h2d(i+vec2(1.0,0.0)),f.x),mix(h2d(i+vec2(0.0,1.0)),h2d(i+vec2(1.0)),f.x),f.y);}
 float fbm(vec2 p){float s=0.0,a=0.5;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=0.5;}return s;}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y),
+    mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y),f.z);}
 vec3 acc(vec3 p,float h2){float r2=dot(p,p);return -3.0*h2*p/(r2*r2*sqrt(r2));}
 void main(){
   vec2 uv=(gl_FragCoord.xy*2.0-uRes)/uRes.y;
   vec3 v=normalize(uF*uFov+uR*uv.x+uU*uv.y);
   vec3 p=uCam; vec3 hc=cross(p,v); float h2=dot(hc,hc);
-  vec3 col=vec3(0.0);
+  vec3 col=vec3(0.0),em=vec3(0.0);
   for(int i=0;i<260;i++){
     float r=length(p);
     float dt=clamp(0.05*r,0.05,1.2);
     vec3 a=acc(p,h2);
     vec3 pn=p+v*dt+0.5*a*dt*dt;
     vec3 vn=v+0.5*(a+acc(pn,h2))*dt;
-    if(p.y*pn.y<0.0){
+    if(uMode>0.5&&uMode<1.5&&r<16.0&&r>2.0){
+      vec3 d=p/r;
+      float st=pow(n3(d*6.0),3.0)*1.8;
+      float pu=0.5+0.5*sin(r*1.3-uT*2.5);
+      em+=vec3(1.0,0.82,0.55)*st*(0.35+pu)*exp(-(r-2.0)*0.2)*dt*0.6;
+    }
+    if(uMode>1.5&&uMode<2.5){
+      float ay=abs(p.y),rho=length(p.xz),w=0.45+0.07*ay;
+      if(ay>2.5&&ay<80.0&&rho<w*3.0){
+        float jb=1.0/(2.29*(1.0-0.9*dot(vec3(0.0,sign(p.y),0.0),-normalize(v))));
+        em+=vec3(0.55,0.72,1.0)*exp(-rho*rho/(w*w))*(0.55+0.45*sin(ay*0.9-uT*4.0))*exp(-ay*0.025)*(0.5+1.2*jb)*dt*0.45;
+      }
+    }
+    if(p.y*pn.y<0.0&&(uMode<0.5||uMode>1.5)){
       float t=p.y/(p.y-pn.y); vec3 hp=mix(p,pn,t); float rh=length(hp);
       if(rh>6.0&&rh<uOut){
         vec3 n=-normalize(v);
@@ -112,12 +135,23 @@ void main(){
         float cs=cos(ang),sn=sin(ang);
         vec2 qd=vec2(cs*hp.x-sn*hp.z,sn*hp.x+cs*hp.z);
         I*=0.25+1.5*fbm(qd*1.1)*(0.8+0.2*sin(rh*5.0));
-        I*=smoothstep(6.0,6.8,rh)*smoothstep(uOut,uOut-3.0,rh)*uGain;
-        vec3 c=mix(vec3(0.7,0.14,0.03),vec3(1.0,0.82,0.55),clamp(T*0.9,0.0,1.0));
+        I*=smoothstep(6.0,6.8,rh)*smoothstep(uOut,uOut-3.0,rh)*uGain*((uMode>1.5&&uMode<2.5)?2.2:1.0);
+        float qz=(uMode>1.5&&uMode<2.5)?1.0:0.0;
+        vec3 c=mix(vec3(0.7,0.14,0.03),vec3(1.0,0.82,0.55),clamp(T*(0.9+0.7*qz),0.0,1.0));
+        c=mix(c,vec3(0.75,0.88,1.0),0.35*qz);
         col=c*I; break;
       }
     }
-    if(length(pn)<2.0) break;
+    if(uMode>2.5){
+      float Re=16.0,rn=length(pn);
+      if(rn<Re&&length(p)>=Re&&pn.x<Re*(1.0-2.0*uPeel)){
+        vec3 nn=pn/rn;float nv=abs(dot(nn,normalize(v)));
+        float limb=pow(nv,0.45),tex=0.7+0.6*n3(nn*5.0+vec3(uT*0.06));
+        col=mix(vec3(0.45,0.04,0.02),vec3(1.0,0.5,0.18),limb)*limb*tex*1.8;break;
+      }
+      if(rn>Re&&rn<Re+10.0)em+=vec3(0.9,0.22,0.08)*exp(-(rn-Re)*0.45)*dt*0.06;
+    }
+    if(length(pn)<2.0){if(uMode>0.5&&uMode<1.5)col+=vec3(1.0,0.95,0.85)*0.85;break;}
     if(length(pn)>45.0&&dot(pn,vn)>0.0){
       vec3 q=normalize(vn)*90.0; vec3 id=floor(q); vec3 f=fract(q)-0.5;
       float s=step(0.985,hash(id))*smoothstep(0.5,0.0,length(f));
@@ -125,7 +159,7 @@ void main(){
     }
     p=pn; v=vn;
   }
-  col=1.0-exp(-col*1.3);
+  col+=em;col=1.0-exp(-col*1.3);
   gl_FragColor=vec4(pow(col,vec3(0.9)),1.0);
 }
 </script>
@@ -143,7 +177,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 const loc=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
 const U=n=>gl.getUniformLocation(pr,n);
-const uOut=U('uOut'),uGain=U('uGain'),uDop=U('uDop'),uSpin=U('uSpin'),uFov=U('uFov');
+const uOut=U('uOut'),uGain=U('uGain'),uDop=U('uDop'),uSpin=U('uSpin'),uFov=U('uFov'),uMode=U('uMode'),uPeel=U('uPeel');
 const $=id=>document.getElementById(id);
 const glow=$('glow'),gctx=glow.getContext('2d');
 const uRes=U('uRes'),uCam=U('uCam'),uR=U('uR'),uU=U('uU'),uF=U('uF'),uT=U('uT');
@@ -159,7 +193,7 @@ let falling=false,tau=0,tcoord=0,r0=30,fc=0,etaMax=0,tauMax=0;const hint0=hint.t
 const rOf=ta=>{let lo=0,hi=etaMax;for(let i=0;i<30;i++){const m=(lo+hi)/2;if(fc*(m+Math.sin(m))<ta)lo=m;else hi=m}return r0/2*(1+Math.cos((lo+hi)/2))};
 $('fall').onclick=()=>{
   if(!falling){r0=Math.max(dist,8);fc=Math.sqrt(r0**3/8);etaMax=Math.acos(2*2.002/r0-1);tauMax=fc*(etaMax+Math.sin(etaMax));tau=0;tcoord=0;falling=true;$('fall').textContent='Reset'}
-  else{falling=false;dist=30;$('sLook').value=0;hint.textContent=hint0;$('fall').textContent='Fall in'}
+  else{falling=false;dist=30;$('sLook').value=0;hint.textContent=obj?OBJ[obj].line:hint0;$('fall').textContent='Fall in'}
 };
 const ptrs=new Map();let pinch=0;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);idle=0});
@@ -227,6 +261,18 @@ function drawFabric(pos,f,r,u,now){
     if(p){fx.fillStyle=`rgba(255,255,255,${S.paths*A})`;fx.beginPath();fx.arc(p[0],p[1],3,0,6.2832);fx.fill()}
   }})}
 }
+const OBJ=[
+{info:'The real thing, and the one you started with. Nothing that crosses the horizon comes back out. The dark shadow and the bright ring are light bent around it.',line:''},
+{info:'A white hole is the time-reverse of a black hole: a region nothing can enter, with matter and light pouring out. It falls out of the same equations (the full Schwarzschild solution), but nobody has ever seen one, and it is widely thought to be unstable or impossible to form. From outside it bends light exactly like a black hole. The difference is that it glows and sprays outward. Illustration, not a simulation.',line:'White hole (theoretical): the time-reverse of a black hole. Never observed.'},
+{info:'A quasar is a supermassive black hole swallowing gas so fast that its disk can outshine every star in its host galaxy. Some launch twin jets of plasma at nearly the speed of light along the spin axis, and the jet pointing at you looks brighter (relativistic beaming). This model has no spin, so the jet axis is just drawn vertical. Real quasars are far bigger and sit billions of light-years away. Illustration, not a simulation.',line:'Quasar: a supermassive black hole feeding so hard it outshines its galaxy.'},
+{info:'In 2026 astronomers reported MoM-BH*-1, seen by JWST as a very bright red dot a few hundred million years after the Big Bang. The best-fit picture is a black hole around 100,000 times the Sun\u2019s mass wrapped in a dense hydrogen cocoon roughly the size of the solar system, glowing like a star but powered by the black hole instead of fusion. It is a model fitted to the data, not a photo. Use the slider to peel the gas back. Scale cheat: the real envelope is thousands of times wider than the hole\u2019s horizon, drawn much smaller here so you can see both.',line:'Black hole star: a black hole wrapped in dense gas that glows like a star (JWST, 2026).'}
+];
+let obj=0;
+function setObj(o){obj=o;document.querySelectorAll('#objs button').forEach(b=>b.classList.toggle('on',+b.dataset.o===o));
+  $('objInfo').textContent=OBJ[o].info;$('peelRow').hidden=o!==3;if(o===3)$('sPeel').value=0.5;
+  if(!falling)hint.textContent=o?OBJ[o].line:hint0}
+document.querySelectorAll('#objs button').forEach(b=>b.onclick=()=>setObj(+b.dataset.o));
+setObj(0);
 const musBtn=$('musBtn');
 if(location.hostname.endsWith('github.io'))musBtn.hidden=false;
 let yt=null,ytOn=false;
@@ -243,7 +289,7 @@ function setStep(i){si=Math.max(0,Math.min(STEPS.length-1,i));const s=STEPS[si];
   $('exT').textContent=s.t;$('exE').textContent=s.eq?'Equation: '+s.eq:'';$('exE').style.display=s.eq?'':'none';$('exB').textContent=s.x;
   $('exC').textContent=(si+1)+' / '+STEPS.length;$('exPrev').disabled=si===0;$('exNext').textContent=si===STEPS.length-1?'Explore':'Next'}
 function openEx(){
-  if(falling)$('fall').click();
+  if(falling)$('fall').click();setObj(0);
   explain=true;ex.hidden=false;$('panel').style.display='none';hint.style.display='none';
   Object.assign(S,{M:0,fa:0,ga:1,paths:0,photon:0,hor:0,shade:0});setStep(0)}
 function closeEx(){
@@ -276,7 +322,7 @@ function frame(now){
   gl.uniform2f(uRes,cv.width,cv.height);gl.uniform3fv(uCam,pos);gl.uniform3fv(uR,r);gl.uniform3fv(uU,u);gl.uniform3fv(uF,f);
   gl.uniform1f(uT,now/1000);
   gl.uniform1f(uOut,+$('sOut').value);gl.uniform1f(uGain,+$('sGain').value);gl.uniform1f(uDop,+$('sDop').value);
-  gl.uniform1f(uSpin,+$('sSpin').value);gl.uniform1f(uFov,+$('sFov').value);
+  gl.uniform1f(uSpin,+$('sSpin').value);gl.uniform1f(uFov,+$('sFov').value);gl.uniform1f(uMode,obj);gl.uniform1f(uPeel,+$('sPeel').value);
   cv.style.opacity=explain?S.ga:1;
   if(!explain||S.ga>0.01)gl.drawArrays(gl.TRIANGLES,0,3);
   drawFabric(pos,f,r,u,now);
