@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quantum ladder</title>
+<meta name="claude:search" content="Interactive quantum physics ladder with five rungs: Hawking radiation, the Sun’s quantum tunnelling, white dwarfs and the Pauli exclusion principle, a particle in a box, and the double-slit experiment with a detector toggle. A black hole slowly glows and evaporates as particle pairs appear at its horizon, with a fast-forward slider, temperature and lifetime readouts for Sun-mass, Moon-mass and tiny black holes, and a short guided explanation. Part of an astrophysics to quantum museum.">
+<style>
+:root{--bg:#05060a;--fg:#cfd3dc;--card:#14161cee;--line:#333845;--accent:#ff9a4d;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#05060a;--fg:#cfd3dc}}
+:root[data-theme="dark"]{--bg:#05060a;--fg:#cfd3dc}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button,a.chip{background:#14161c;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font:inherit;cursor:pointer;text-decoration:none}
+button:focus-visible,a.chip:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+button.on{border-color:var(--accent);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+#top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+#top>*{white-space:nowrap;border-radius:999px;padding:5px 11px;flex:none}
+#card,#ctl,#ctl2{position:fixed;left:12px;right:12px;max-width:520px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#card{top:calc(56px + env(safe-area-inset-top,0px))}
+#ctl,#ctl2{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+#card h2{margin:0 0 2px;font-size:16px}
+#card p{margin:0 0 8px}
+.eq{color:var(--accent);font-size:13px}
+.nav,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.row{justify-content:flex-start;flex-wrap:wrap;margin-bottom:8px}
+#ctl label,#ctl2 label{display:flex;gap:10px;align-items:center;margin:6px 0}
+#ctl input[type=range],#ctl2 input[type=range]{flex:1}
+#read{font-size:13px;opacity:.9;margin:4px 0 0}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="top">
+<a class="chip" id="back" href="index.html" hidden>&larr; Black hole page</a>
+<button class="on">1 Hawking radiation</button>
+<button disabled title="Coming soon">2 The Sun’s tunnelling</button>
+<button disabled title="Coming soon">3 Dead stars</button>
+<button disabled title="Coming soon">4 Particle in a box</button>
+<button disabled title="Coming soon">5 Double slit</button>
+</div>
+<div id="card"><h2 id="t"></h2><p class="eq" id="e"></p><p id="x"></p>
+<div class="nav"><button id="prev">Back</button><span id="n"></span><button id="next">Next</button></div></div>
+<div id="ctl2" hidden></div>
+<div id="ctl">
+<div class="row" id="pre"></div>
+<div class="row"><button id="ff">Fast-forward</button><button id="rs">Reset</button></div>
+<label>Mass left<input type="range" id="sm" min="0.04" max="1" step="0.01" value="1"></label>
+<p id="read"></p>
+</div>
+<script>
+if(location.hostname.endsWith('github.io'))document.getElementById('back').hidden=false;
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+let W,H;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+const PRE=[{n:'Sun-mass',M:1.989e30},{n:'Moon-mass',M:7.35e22},{n:'Tiny (10^12 kg)',M:1e12}];
+const ST0=[
+{t:'Black holes aren’t perfectly black',e:'Hawking radiation',x:'In 1974 Stephen Hawking showed that quantum effects at the horizon make a black hole glow very faintly, as if it had a temperature. Light and particles slowly leak out, so the hole slowly loses mass.'},
+{t:'The popular picture',e:'Quantum field theory in curved spacetime',x:'Empty space isn’t really empty: pairs of particles flicker in and out of existence. Near the horizon, one can fall in while the other flies away, and the escaping one is the glow. Physicists treat this as a handy story, not the actual maths.'},
+{t:'Smaller means hotter',e:'Hawking temperature',x:'The lighter the hole, the hotter it glows. Pick a mass below and watch the temperature readout. A Sun-mass hole is far colder than the sky’s background glow, so right now it takes in more than it gives out.'},
+{t:'Fast-forward to the end',e:'Black hole evaporation',x:'Press Fast-forward. As the hole shrinks it gets hotter and leaks faster, ending in a burst. How the very last moment works is unknown. For a Sun-mass hole the real wait is about 10 to the 67th years.'},
+{t:'The puzzle it leaves behind',e:'Black hole information paradox',x:'If a hole evaporates into plain heat, what happened to everything that fell in? Physics says information can’t be destroyed, yet this seems to destroy it. Nobody has settled it. Next rung: why the Sun shines at all.'}
+];
+let STEPS=ST0,si=0,pi=0,m=1,play=false,tNow=0,done=0,acc=0;
+const parts=[],stars=Array.from({length:110},()=>[Math.random(),Math.random(),Math.random()]);
+function setStep(i){si=Math.max(0,Math.min(STEPS.length-1,i));const s=STEPS[si];
+  $('t').textContent=s.t;$('e').textContent='Look up: '+s.e;$('x').textContent=s.x;
+  $('n').textContent=(si+1)+' / '+STEPS.length;$('prev').disabled=si===0;$('next').disabled=si===STEPS.length-1}
+$('prev').onclick=()=>setStep(si-1);$('next').onclick=()=>setStep(si+1);setStep(0);
+function reset(){m=1;tNow=0;play=false;done=0;$('sm').value=1;$('ff').textContent='Fast-forward'}
+PRE.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p.n;b.onclick=()=>{pi=i;reset();mark()};$('pre').appendChild(b)});
+function mark(){[...$('pre').children].forEach((b,i)=>b.classList.toggle('on',i===pi))}mark();
+$('ff').onclick=()=>{if(done)reset();play=!play;$('ff').textContent=play?'Pause':'Fast-forward';if(play&&m<=0.05){reset();play=true;$('ff').textContent='Pause'}};
+$('rs').onclick=reset;
+$('sm').oninput=e=>{play=false;$('ff').textContent='Fast-forward';m=+e.target.value;tNow=25*(1-m*m*m);done=0};
+const sci=(x,u)=>x.toExponential(1)+' '+u;
+function life(s){const y=s/3.156e7;return y>=1e3?y.toExponential(1)+' years':y>=1?y.toFixed(1)+' years':s>=86400?(s/86400).toFixed(1)+' days':s>=1?s.toFixed(1)+' s':s.toExponential(1)+' s'}
+function readout(){const M=PRE[pi].M*Math.max(m,0.0001),T=1.227e23/M,L=8.41e-17*Math.pow(M,3);
+  $('read').textContent=done?'Evaporated. Fast-forward to watch it again.':'Temperature: '+sci(T,'K')+'. Time left: '+life(L)+'. '+(T<2.725?'Colder than the sky’s 2.7 K background, so it absorbs more than it gives out.':'Hotter than the background, so it is shrinking.')}
+function spawnPair(cx,cy,R){const a=Math.random()*6.2832,c=Math.cos(a),s=Math.sin(a),r=R*1.03,x=cx+r*c,y=cy+r*s,v=40+Math.random()*50,tg=(Math.random()-0.5)*30;
+  parts.push({x,y,vx:c*v-s*tg,vy:s*v+c*tg,l:1,esc:1});
+  parts.push({x,y,vx:-c*v*0.8,vy:-s*v*0.8,l:1,esc:0})}
+function burst(cx,cy){for(let i=0;i<240;i++){const a=Math.random()*6.2832,v=80+Math.random()*260;parts.push({x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,esc:1,b:1})}}
+const bgs=()=>{g.fillStyle='#05060a';g.fillRect(0,0,W,H);for(const s of stars){g.fillStyle='rgba(200,215,255,'+(0.15+0.4*s[2])+')';g.fillRect(s[0]*W,s[1]*H,1.4,1.4)}};
+const txt=(s,x,y,c,a)=>{g.fillStyle=c||'#cfd3dc';g.textAlign=a||'left';g.font='12px system-ui';g.fillText(s,x,y)};
+const ST=[ST0,
+[{t:'The Sun shouldn’t be able to shine',e:'Coulomb barrier',x:'Two protons repel each other. To fuse they must get almost touching, but a proton in the Sun’s core has hundreds of times too little energy to climb that electric hill.'},
+{t:'Quantum tunnelling to the rescue',e:'Quantum tunnelling',x:'A proton is also a wave, and a wave doesn’t stop dead at a wall: a little of it leaks through. Every so often a proton simply appears on the other side. Try the sliders.'},
+{t:'Tiny odds, enormous numbers',e:'Gamow factor',x:'The chance per try is tiny and drops sharply with a thicker barrier or lower energy. The Sun has so many protons colliding so often that enough get through to power it. Tick Classical rules and none do.'}],
+[{t:'When the fuel runs out',e:'White dwarf',x:'A star like the Sun ends as a white dwarf: about Earth-sized, with roughly half the Sun’s mass. Gravity should crush it, but something stops it, and it isn’t heat.'},
+{t:'No two in the same seat',e:'Pauli exclusion principle',x:'Electrons refuse to share the same quantum state. Squeeze them together and they must pile into higher energy levels, which pushes back hard. Drag the mass slider: heavier stars squeeze tighter.'},
+{t:'The breaking point',e:'Chandrasekhar limit',x:'Above about 1.4 Suns the squeeze beats the electrons and the star collapses to a neutron star about 12 km across, held up by the same rule applied to neutrons.'}],
+[{t:'A wave in a box',e:'Particle in a box',x:'Trap a particle in a tiny space and its wave has to fit, like a guitar string pinned at both ends. Only certain wave shapes fit, so only certain energies are allowed.'},
+{t:'Squeeze it, and it pushes back',e:'Heisenberg uncertainty principle',x:'Shrink the box and the energy shoots up: pinning a particle down makes its motion more uncertain. This is the effect behind the dead star’s resistance on the last rung.'},
+{t:'Where is it?',e:'Schrödinger equation',x:'Orange dots show where you’d find the particle. The wave doesn’t pick a spot until it’s measured. Next rung: what a measurement actually does.'}],
+[{t:'One particle at a time',e:'Double-slit experiment',x:'Fire electrons one by one at a wall with two slits. Each lands as a single dot, like a tiny bullet.'},
+{t:'A pattern that shouldn’t exist',e:'Wave–particle duality',x:'Over time the dots build stripes, which only a wave going through both slits can make. Each electron behaves like a wave in flight and a dot on arrival. Try different slit spacings.'},
+{t:'Now add a detector',e:'Which-path information',x:'Switch the detector on so it records which slit each electron used. The stripes vanish and you get two plain blobs. Switch it off and the stripes return. Press Clear between runs.'},
+{t:'What “observer” really means',e:'Decoherence',x:'It doesn’t need a person or a mind. Any interaction that records which slit, even a stray air molecule, spoils the wave. What matters is whether the information exists in the world, not whether anyone looks.'}]];
+const CT=['',
+'<label>Proton energy<input type="range" id="a1" min="0.05" max="0.9" step="0.01" value="0.1"></label><label>Barrier thickness<input type="range" id="a2" min="0.4" max="2" step="0.05" value="1"></label><label><input type="checkbox" id="a3"> Classical rules (no tunnelling)</label><p id="r2"></p>',
+'<label>Star mass (Suns)<input type="range" id="b1" min="0.3" max="1.6" step="0.01" value="0.6"></label><p id="r3"></p>',
+'<div class="row" id="nb"></div><label>Box width<input type="range" id="c1" min="0.3" max="1.5" step="0.01" value="1"></label><p id="r4"></p>',
+'<div class="row"><button id="d1">Detector: off</button><button id="d2">Clear</button></div><label>Slit spacing<input type="range" id="d3" min="8" max="30" step="1" value="16"></label><p id="r5"></p>'];
+let rung=0,s2,s4,s5;
+const SI=[0,()=>{s2={ps:[],acc:0,tries:0,fus:0,fl:0}},()=>{},
+()=>{s4={n:1,dots:[]};for(let n=1;n<=5;n++){const b=document.createElement('button');b.textContent='n = '+n;b.onclick=()=>{s4.n=n;s4.dots=[]};$('nb').appendChild(b)}},
+()=>{s5={dots:[],on:false,acc:0};$('d1').onclick=()=>{s5.on=!s5.on;$('d1').textContent='Detector: '+(s5.on?'on':'off');$('d1').classList.toggle('on',s5.on)};$('d2').onclick=()=>{s5.dots=[]}}];
+function setRung(i){rung=i;STEPS=ST[i];setStep(0);[...document.querySelectorAll('#top button')].forEach((b,k)=>b.classList.toggle('on',k===i));
+  $('ctl').hidden=i>0;$('ctl2').hidden=i===0;if(i>0){$('ctl2').innerHTML=CT[i];SI[i]()}}
+[...document.querySelectorAll('#top button')].forEach((b,i)=>{b.disabled=false;b.removeAttribute('title');b.onclick=()=>setRung(i)});
+const SC=[0,
+(dt,now,cx,cy,w,h)=>{bgs();const E=+$('a1').value,th=+$('a2').value,cl=$('a3').checked,x0=cx-w/2,x1=cx+w/2,by=cy+h*0.28,tp=cy-h*0.22,bw=w*0.2*th,bx=cx-bw/2,P=cl?0:Math.exp(-6*th*Math.sqrt(1-E)),ey=by-(by-tp)*E;
+  g.strokeStyle='#ff9a4d';g.lineWidth=2;g.beginPath();g.moveTo(x0,by);g.lineTo(bx,by);g.quadraticCurveTo(cx,2*tp-by,bx+bw,by);g.lineTo(x1,by);g.stroke();
+  g.setLineDash([5,4]);g.strokeStyle='#6fa8ff';g.beginPath();g.moveTo(x0,ey);g.lineTo(x1,ey);g.stroke();g.setLineDash([]);
+  txt('Barrier (electric repulsion)',cx,tp-8,'#ff9a4d','center');txt('Proton energy',x0,ey-6,'#6fa8ff');
+  s2.acc+=dt*1.2;if(s2.acc>=1){s2.acc=0;s2.ps.push({x:x0,v:w*0.3,st:0})}
+  for(let i=s2.ps.length-1;i>=0;i--){const p=s2.ps[i];p.x+=p.v*dt;
+    if(p.st===0&&p.x>=bx){s2.tries++;if(Math.random()<P){p.st=2;s2.fus++;s2.fl=1}else{p.st=1;p.v=-p.v}}
+    if(p.x<x0-10||p.x>x1+10){s2.ps.splice(i,1);continue}
+    g.fillStyle=(p.st===2&&p.x<bx+bw)?'rgba(255,255,255,.3)':'#fff';g.beginPath();g.arc(p.x,by-8,5,0,6.2832);g.fill()}
+  if(s2.fl>0){g.strokeStyle='rgba(255,230,120,'+s2.fl+')';g.lineWidth=3;g.beginPath();g.arc(bx+bw+30,by-8,(1-s2.fl)*40+6,0,6.2832);g.stroke();s2.fl-=dt*1.5}
+  $('r2').textContent='Chance per try: '+(P*100).toPrecision(2)+'%. Tries: '+s2.tries+', got through: '+s2.fus+'.'},
+(dt,now,cx,cy,w,h)=>{bgs();const M=+$('b1').value,ns=M>1.44,km=ns?12:0.0126*Math.pow(M,-1/3)*Math.sqrt(Math.max(1e-6,1-Math.pow(M/1.44,4/3)))*696000;
+  const r=ns?7:10+km/12500*h*0.14,sx=cx+w*0.18,gr=g.createRadialGradient(sx,cy,r*0.2,sx,cy,r*2.2);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.4,ns?'rgba(100,200,255,.6)':'rgba(150,190,255,.6)');gr.addColorStop(1,'rgba(100,150,255,0)');
+  g.fillStyle=gr;g.beginPath();g.arc(sx,cy,r*2.2,0,6.2832);g.fill();
+  const sp=8*Math.pow(12250/Math.max(km,1500),0.7),lx=cx-w*0.42,bt=cy+h*0.28;
+  for(let n=0;n<6;n++){const y=bt-n*sp;g.strokeStyle='#8a93a6';g.lineWidth=1.5;g.beginPath();g.moveTo(lx,y);g.lineTo(lx+70,y);g.stroke();g.fillStyle='#ff9a4d';for(const dx of [25,45]){g.beginPath();g.arc(lx+dx,y-5,3,0,6.2832);g.fill()}}
+  txt('Electron energy levels',lx,bt+18);
+  $('r3').textContent=ns?'Past the limit: collapses to a neutron star, about 12 km across.':'Radius about '+Math.round(km).toLocaleString()+' km (Earth is 6,371 km). Squeezed electrons spread the levels apart.'},
+(dt,now,cx,cy,w,h)=>{bgs();const L=+$('c1').value,n=s4.n,bw=w*(0.25+0.65*L/1.5),x0=cx-bw/2,by=cy+h*0.12,am=h*0.16,E=0.376*n*n/(L*L),ph=now/1000*(1+0.5*E),fl=by+am*1.8;
+  g.strokeStyle='#cfd3dc';g.lineWidth=3;g.beginPath();g.moveTo(x0,by-am*1.5);g.lineTo(x0,fl);g.lineTo(x0+bw,fl);g.lineTo(x0+bw,by-am*1.5);g.stroke();
+  g.fillStyle='rgba(255,154,77,.3)';g.beginPath();g.moveTo(x0,fl);for(let i=0;i<=80;i++){const s=Math.sin(n*Math.PI*i/80);g.lineTo(x0+bw*i/80,fl-am*1.5*s*s)}g.lineTo(x0+bw,fl);g.fill();
+  g.strokeStyle='#6fa8ff';g.lineWidth=2;g.beginPath();for(let i=0;i<=80;i++){const y=by-am*Math.sin(n*Math.PI*i/80)*Math.cos(ph);if(i)g.lineTo(x0+bw*i/80,y);else g.moveTo(x0,y)}g.stroke();
+  for(let k=0;k<3;k++){for(;;){const u=Math.random();if(Math.random()<Math.pow(Math.sin(n*Math.PI*u),2)){s4.dots.push({u,l:1,y:Math.random()});break}}}
+  for(let i=s4.dots.length-1;i>=0;i--){const d=s4.dots[i];d.l-=dt*0.5;if(d.l<=0){s4.dots.splice(i,1);continue}g.fillStyle='rgba(255,230,160,'+d.l+')';g.beginPath();g.arc(x0+bw*d.u,fl-d.y*am*1.3,2,0,6.2832);g.fill()}
+  txt('Blue: the wave. Orange: where you might find it.',cx,by-am*1.8,'#cfd3dc','center');
+  $('r4').textContent='Box '+L.toFixed(2)+' nm, level n = '+n+': energy '+E.toFixed(2)+' eV. Halve the width and the energy goes up 4 times.'},
+(dt,now,cx,cy,w,h)=>{bgs();const on=s5.on,k=+$('d3').value,x0=cx-w/2,bx=cx-w*0.05,sx=cx+w*0.42,y0=cy-h*0.3,y1=cy+h*0.3,hh=(y1-y0)/2,sy=cy,gap=hh*0.22;
+  g.lineWidth=3;g.strokeStyle='#8a93a6';g.beginPath();g.moveTo(bx,y0);g.lineTo(bx,sy-gap-3);g.moveTo(bx,sy-gap+3);g.lineTo(bx,sy+gap-3);g.moveTo(bx,sy+gap+3);g.lineTo(bx,y1);g.stroke();
+  g.strokeStyle='#cfd3dc';g.lineWidth=2;g.beginPath();g.moveTo(sx,y0);g.lineTo(sx,y1);g.stroke();
+  g.fillStyle='#fff';g.beginPath();g.arc(x0,sy,4,0,6.2832);g.fill();txt('Source',x0-4,sy+18);txt('Screen',sx,y1+16,'#cfd3dc','center');
+  if(!on){g.lineWidth=1;for(const sg of [-1,1])for(let r=(now/40)%24;r<w*0.45;r+=24){g.strokeStyle='rgba(120,160,255,'+0.25*(1-r/(w*0.45))+')';g.beginPath();g.arc(bx,sy+sg*gap,r,-1.2,1.2);g.stroke()}}
+  else{for(const sg of [-1,1]){g.fillStyle='rgba(255,154,77,'+(0.5+0.5*Math.sin(now/120))+')';g.beginPath();g.arc(bx-9,sy+sg*gap,5,0,6.2832);g.fill()}txt('Detector',bx-9,y0-6,'#ff9a4d','center')}
+  s5.acc+=dt*18;while(s5.acc>=1){s5.acc--;if(s5.dots.length<4000){for(;;){const u=Math.random()*2-1,I=on?0.5*(Math.exp(-Math.pow((u-0.28)/0.16,2))+Math.exp(-Math.pow((u+0.28)/0.16,2))):Math.pow(Math.cos(k*u*0.5),2)*Math.exp(-Math.pow(u/0.6,2));if(Math.random()<I){s5.dots.push([u,Math.random()*30]);break}}}}
+  s5.dots.forEach((d,i)=>{g.fillStyle=i>s5.dots.length-8?'#fff':'rgba(255,230,160,.8)';g.beginPath();g.arc(sx+5+d[1],sy+d[0]*hh,1.3,0,6.2832);g.fill()});
+  $('r5').textContent='Detector '+(on?'ON: two plain blobs.':'OFF: interference stripes.')+' Electrons so far: '+s5.dots.length+'.'}];
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  const tp=$('card').getBoundingClientRect().bottom,bt=($('ctl').hidden?$('ctl2'):$('ctl')).getBoundingClientRect().top;
+  const cx=W/2,cy=(tp+bt)/2,R0=Math.max(30,Math.min(W*0.4,(bt-tp)*0.4,150));
+  if(rung>0){SC[rung](dt,now,cx,cy,Math.min(W-24,520),bt-tp);requestAnimationFrame(frame);return}
+  if(play&&!done){tNow+=dt;m=Math.pow(Math.max(0,1-tNow/25),1/3);$('sm').value=Math.max(0.04,m);
+    if(m<0.05){m=0;play=false;done=1;burst(cx,cy);$('ff').textContent='Fast-forward'}}
+  const mm=Math.max(m,0.0001),R=done?0:Math.max(5,R0*mm),hue=20+Math.min(190,(1/mm-1)*20);
+  g.fillStyle='#05060a';g.fillRect(0,0,W,H);
+  for(const s of stars){g.fillStyle='rgba(200,215,255,'+(0.2+0.5*s[2])+')';g.fillRect(s[0]*W,s[1]*H,1.4,1.4)}
+  if(!done){acc+=Math.min(120,6/mm)*dt;while(acc>=1){spawnPair(cx,cy,R);acc--}}
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt*(p.b?0.8:p.esc?0.35:1.2);
+    if(p.l<=0||(!p.esc&&Math.hypot(p.x-cx,p.y-cy)<R*0.85)||p.x<-20||p.x>W+20||p.y<-20||p.y>H+20){parts.splice(i,1);continue}
+    g.beginPath();g.arc(p.x,p.y,p.esc?2.3:1.8,0,6.2832);
+    g.fillStyle=p.esc?'hsla('+(p.b?210:hue)+',90%,'+(50+25*p.l)+'%,'+p.l+')':'rgba(120,140,255,'+0.6*p.l+')';g.fill()}
+  if(!done){const gr=g.createRadialGradient(cx,cy,R,cx,cy,R*1.9);
+    gr.addColorStop(0,'hsla('+hue+',90%,60%,'+(0.35+0.3*(1-mm))+')');gr.addColorStop(1,'hsla('+hue+',90%,60%,0)');
+    g.fillStyle=gr;g.beginPath();g.arc(cx,cy,R*1.9,0,6.2832);g.fill();
+    g.fillStyle='#000';g.beginPath();g.arc(cx,cy,R,0,6.2832);g.fill();
+    g.strokeStyle='hsla('+hue+',90%,70%,.8)';g.lineWidth=1.5;g.stroke()}
+  readout();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>
