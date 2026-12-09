@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nuclear physics: build a reactor</title>
+<meta name="claude:search" content="Interactive nuclear physics page with five short exhibits: nuclear fission, chain reactions, neutron moderation, control rods and heat to electricity. A Combine button snaps the pieces together into a simplified pressurized water reactor you can run with control rod and coolant sliders. Part of an astrophysics, quantum and nuclear museum.">
+<style>
+:root{--bg:#05060a;--fg:#cfd3dc;--card:#14161cee;--line:#333845;--accent:#ff9a4d;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#05060a;--fg:#cfd3dc}}
+:root[data-theme="dark"]{--bg:#05060a;--fg:#cfd3dc}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button,a.chip{background:#14161c;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font:inherit;cursor:pointer;text-decoration:none}
+button:focus-visible,a.chip:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+button.on{border-color:var(--accent);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+a.chip[hidden]{display:none}
+#top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+#top>*{white-space:nowrap;border-radius:999px;padding:5px 11px;flex:none}
+#cmb{border-color:var(--accent);color:#fff}
+#card,#ctl{position:fixed;left:12px;right:12px;max-width:520px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#card{top:calc(56px + env(safe-area-inset-top,0px))}
+#ctl{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+#card h2{margin:0 0 2px;font-size:16px}
+#card p{margin:0 0 8px}
+.eq{color:var(--accent);font-size:13px}
+.nav,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.row{justify-content:flex-start;flex-wrap:wrap;margin-bottom:8px}
+#ctl label{display:flex;gap:10px;align-items:center;margin:6px 0}
+#ctl input[type=range]{flex:1}
+#r{font-size:13px;opacity:.9;margin:4px 0 0}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="top">
+<a class="chip" id="b1" href="index.html" hidden>&larr; Black holes</a>
+<a class="chip" id="b2" href="quantum.html" hidden>Quantum</a>
+<button class="on">1 Fission</button><button>2 Chain reaction</button><button>3 Moderator</button><button>4 Control rods</button><button>5 Heat to power</button><button id="cmb">Combine &#9881;</button>
+</div>
+<div id="card"><h2 id="t"></h2><p class="eq" id="e"></p><p id="x"></p>
+<div class="nav"><button id="prev">Back</button><span id="n"></span><button id="next">Next</button></div></div>
+<div id="ctl"></div>
+<script>
+if(location.hostname.endsWith('github.io')){document.getElementById('b1').hidden=false;document.getElementById('b2').hidden=false}
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+let W,H;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+const stars=Array.from({length:90},()=>[Math.random(),Math.random(),Math.random()]);
+const bgs=()=>{g.fillStyle='#05060a';g.fillRect(0,0,W,H);for(const s of stars){g.fillStyle='rgba(200,215,255,'+(0.12+0.35*s[2])+')';g.fillRect(s[0]*W,s[1]*H,1.4,1.4)}};
+const txt=(s,x,y,c,a)=>{g.fillStyle=c||'#cfd3dc';g.textAlign=a||'left';g.font='12px system-ui';g.fillText(s,x,y)};
+const dot=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,6.2832);g.fill()};
+const ST=[
+[{t:'Split one atom',e:'Nuclear fission',x:'Hit a big nucleus like uranium-235 with a neutron and it can split in two, releasing heat and 2 or 3 more neutrons. Press Fire neutron.'},
+{t:'Where the energy comes from',e:'Mass–energy equivalence',x:'The pieces weigh slightly less than the original nucleus. The missing mass became energy: about 200 million electron-volts per split, tens of millions of times more energy per atom than burning fuel.'}],
+[{t:'One split makes more',e:'Chain reaction',x:'The neutrons from one split can trigger more splits. Drag the slider: if each split causes fewer than one more, the reaction dies out. More than one and it grows.'},
+{t:'A knife edge',e:'Criticality',x:'A reactor sits at exactly one new split per split, steady and controlled. That number is the multiplication factor, called k. Bars at the top are capped so the screen stays readable.'}],
+[{t:'Fast neutrons miss',e:'Neutron moderation',x:'Neutrons from a split are very fast, and fast neutrons rarely split uranium-235. Water slows them by bouncing them off its atoms, which makes the next split far more likely. Untick the moderator to compare.'},
+{t:'Water does two jobs',e:'Coolant',x:'In many reactors the same water that slows the neutrons also carries the heat away. That is why the next pieces matter: control and cooling.'}],
+[{t:'Soak up the extras',e:'Control rods',x:'Rods of a neutron-absorbing material slide in and out of the core. Push them in and neutrons get swallowed, so the reaction slows. Pull them out and it speeds up.'},
+{t:'The emergency stop',e:'SCRAM',x:'In an emergency every rod drops at once and the chain reaction stops within seconds. The fuel still gives off heat for a long time afterward, which is why cooling must continue.'}],
+[{t:'Heat, then steam',e:'Rankine cycle',x:'A reactor is a very fancy kettle. Fission heat makes steam, the steam spins a turbine, and the turbine drives a generator.'},
+{t:'Most of the heat is waste',e:'Thermal efficiency',x:'Only about a third of the heat can become electricity. The rest has to be thrown away through cooling towers or rivers. Now press Combine to put everything together.'}],
+[{t:'The pieces snap together',e:'Pressurized water reactor',x:'Fuel, water that slows neutrons and carries heat, control rods, a steam generator and a turbine form one machine. This is a simplified textbook sketch, not an engineering drawing.'},
+{t:'Drive it',e:'Negative temperature feedback',x:'Move the rods and the pumps. If the core gets hotter, the reaction eases off by itself. Reactors are designed to be self-limiting like this.'},
+{t:'When cooling fails',e:'Defence in depth',x:'Turn the pumps off and the core heats up. The sim then triggers a SCRAM. Real plants have many layers of backup. This model shows the idea, nothing more.'}]
+];
+const CT=[
+'<div class="row"><button id="f1">Fire neutron</button></div><p id="r"></p>',
+'<label>Chance each split causes another<input type="range" id="k" min="0.4" max="1.6" step="0.01" value="1"></label><div class="row"><button id="rs">Restart</button></div><p id="r"></p>',
+'<label><input type="checkbox" id="mo" checked> Moderator (water) on</label><p id="r"></p>',
+'<label>Rods inserted<input type="range" id="rd" min="0" max="1" step="0.01" value="0.3"></label><p id="r"></p>',
+'<label>Heat from the core<input type="range" id="ht" min="0" max="1" step="0.01" value="0.6"></label><p id="r"></p>',
+'<label>Control rods in<input type="range" id="rr" min="0" max="1" step="0.01" value="0.55"></label><label>Coolant pumps<input type="range" id="fl" min="0" max="1" step="0.01" value="1"></label><div class="row"><button id="sc">SCRAM</button><button id="rs">Restart</button></div><p id="r"></p>'];
+let STEPS=ST[0],si=0,rung=0,Z={};
+function setStep(i){si=Math.max(0,Math.min(STEPS.length-1,i));const s=STEPS[si];
+  $('t').textContent=s.t;$('e').textContent='Look up: '+s.e;$('x').textContent=s.x;
+  $('n').textContent=(si+1)+' / '+STEPS.length;$('prev').disabled=si===0;$('next').disabled=si===STEPS.length-1}
+$('prev').onclick=()=>setStep(si-1);$('next').onclick=()=>setStep(si+1);
+const chips=[...document.querySelectorAll('#top button')];
+function setRung(i){rung=i;STEPS=ST[i];setStep(0);chips.forEach((b,k)=>b.classList.toggle('on',k===i));$('ctl').innerHTML=CT[i];SI[i]()}
+chips.forEach((b,i)=>b.onclick=()=>setRung(i));
+const NO=[[0,0],[10,6],[-9,8],[6,-11],[-10,-7],[14,-3],[-14,2],[2,14],[0,-16],[-4,-2],[8,2],[-7,-12]];
+const SI=[
+()=>{Z={n:null,fr:0,t:0,cnt:0};$('f1').onclick=()=>{if(!Z.n&&!Z.fr)Z.n={x:0}}},
+()=>{Z={g:[1],a:0};$('rs').onclick=()=>{Z.g=[1]}},
+()=>{Z={ps:[],a:0,n:0,f:0,fl:[]}},
+()=>{Z={ps:[],a:0}},
+()=>{Z={rot:0}},
+()=>{Z={n:0.5,T:0.5,d:0.5,rot:0,cT:0,sc:0,msg:''};$('sc').onclick=()=>{Z.sc=1};$('rs').onclick=()=>{Z.sc=0;Z.n=0.3;Z.T=0.3;Z.d=0.3;Z.msg=''}}];
+const SC=[
+(dt,now,cx,cy,w,h)=>{bgs();const x0=cx-w*0.42;
+  if(Z.n){Z.n.x+=w*0.55*dt;if(x0+Z.n.x>=cx-34){Z.n=null;Z.fr=1;Z.t=0;Z.cnt++}}
+  if(Z.fr){Z.t+=dt;if(Z.t>2.8)Z.fr=0}
+  const d=Z.fr?Z.t*28:0,k=Z.fr?0.8:1;
+  NO.forEach((o,i)=>dot(cx+o[0]*k+(Z.fr?(o[0]>=0?d:-d):0),cy+o[1]*k,8,i%2?'#e0605a':'#6fa8ff'));
+  if(Z.n)dot(x0+Z.n.x,cy,4,'#fff');
+  if(Z.fr){for(const a of [-0.7,0.4,2.6,3.7]){const q=Z.t*w*0.18;dot(cx+Math.cos(a)*q,cy+Math.sin(a)*q,3,'rgba(255,255,255,'+Math.max(0,1-Z.t/2.8)+')')}
+    g.strokeStyle='rgba(255,200,100,'+Math.max(0,1-Z.t)+')';g.lineWidth=3;g.beginPath();g.arc(cx,cy,10+Z.t*60,0,6.2832);g.stroke()}
+  txt('Uranium-235 nucleus',cx,cy+h*0.28,null,'center');txt('neutron',x0,cy-12);
+  $('r').textContent='Splits so far: '+Z.cnt+'. Each one frees about 200 million electron-volts of energy.'},
+(dt,now,cx,cy,w,h)=>{bgs();const k=+$('k').value;Z.a+=dt;
+  if(Z.a>0.5){Z.a=0;const l=Z.g[Z.g.length-1];Z.g.push(l<=0?0:Math.min(40,Math.max(0,Math.round(k*l+(Math.random()-0.5)*Math.sqrt(l)*1.2))));if(Z.g.length>14)Z.g.shift();if(Z.g.length>3&&Z.g.slice(-4).every(v=>v===0))Z.g=[1]}
+  const bw=w/15,y1=cy+h*0.3;Z.g.forEach((v,i)=>{const bh=v/40*h*0.55;g.fillStyle=v>=40?'#ff5533':'#ff9a4d';g.fillRect(cx-w/2+i*bw+2,y1-bh,bw-4,bh)});
+  txt('Splits in each generation, oldest on the left',cx,y1+16,null,'center');
+  $('r').textContent='k = '+k.toFixed(2)+': '+(k<0.98?'dies out.':k<1.02?'roughly steady, like a reactor.':'grows without limit.')},
+(dt,now,cx,cy,w,h)=>{bgs();const mo=$('mo').checked,x0=cx-w/2,xa=cx-w*0.22,xb=cx+w*0.22;
+  for(let i=0;i<5;i++)for(let j=0;j<3;j++){const x=xa+(xb-xa)*i/4,y=cy-h*0.14+h*0.14*j;dot(x,y,7,'#ff9a4d');
+    if(mo){for(const o of [[0.5,0.5],[0.5,-0.5],[-0.5,0.5]])dot(x+(xb-xa)/8*o[0]*1.4,y+h*0.07*o[1],3,'rgba(111,168,255,.55)')}}
+  Z.a+=dt;if(Z.a>0.3){Z.a=0;Z.n++;Z.ps.push({x:x0,y:cy-h*0.14+Math.random()*h*0.28,v:w*0.9})}
+  for(let i=Z.ps.length-1;i>=0;i--){const p=Z.ps[i];p.x+=p.v*dt;if(mo&&p.v>w*0.12)p.v*=Math.exp(-dt*1.8);
+    if(p.x>xa-10&&p.x<xb+10&&Math.random()<dt*0.35*(w*0.12)/p.v){Z.f++;Z.fl.push({x:p.x,y:p.y,l:1});Z.ps.splice(i,1);continue}
+    if(p.x>x0+w){Z.ps.splice(i,1);continue}
+    const t=Math.min(1,Math.max(0,(p.v-w*0.12)/(w*0.78)));dot(p.x,p.y,3.5,'rgb('+Math.round(111+144*t)+','+Math.round(168-100*t)+','+Math.round(255-190*t)+')')}
+  for(let i=Z.fl.length-1;i>=0;i--){const f=Z.fl[i];f.l-=dt*1.5;if(f.l<=0){Z.fl.splice(i,1);continue}g.strokeStyle='rgba(255,230,120,'+f.l+')';g.lineWidth=2;g.beginPath();g.arc(f.x,f.y,(1-f.l)*24+4,0,6.2832);g.stroke()}
+  txt('Red = fast neutron, blue = slow neutron',cx,cy+h*0.3,null,'center');
+  const fin=Math.max(1,Z.n-Z.ps.length);$('r').textContent='Neutrons fired: '+Z.n+'. Caused a split: '+Z.f+' ('+Math.round(100*Z.f/fin)+'%).'},
+(dt,now,cx,cy,w,h)=>{bgs();const rd=+$('rd').value,x0=cx-w*0.32,x1=cx+w*0.32,y0=cy-h*0.28,y1=cy+h*0.28,bot=y0+rd*(y1-y0),rx=[0,1,2,3].map(i=>x0+(x1-x0)*(i+0.5)/4);
+  g.fillStyle='rgba(255,154,77,.1)';g.fillRect(x0,y0,x1-x0,y1-y0);g.strokeStyle='#8a93a6';g.lineWidth=2;g.strokeRect(x0,y0,x1-x0,y1-y0);
+  Z.a+=dt*30;while(Z.a>=1){Z.a--;Z.ps.push({x:x0+Math.random()*(x1-x0),y:y0+Math.random()*(y1-y0),vx:(Math.random()-0.5)*90,vy:(Math.random()-0.5)*90,l:0})}
+  for(let i=Z.ps.length-1;i>=0;i--){const p=Z.ps[i];p.vx=Math.max(-90,Math.min(90,p.vx+(Math.random()-0.5)*400*dt));p.vy=Math.max(-90,Math.min(90,p.vy+(Math.random()-0.5)*400*dt));
+    p.x+=p.vx*dt;p.y+=p.vy*dt;p.l+=dt;if(p.x<x0||p.x>x1)p.vx*=-1;if(p.y<y0||p.y>y1)p.vy*=-1;
+    if(p.l>3||(p.y<bot&&rx.some(r=>Math.abs(p.x-r)<6))){Z.ps.splice(i,1);continue}dot(p.x,p.y,2.4,'#fff')}
+  g.strokeStyle='#cfd3dc';g.lineWidth=8;rx.forEach(r=>{g.beginPath();g.moveTo(r,y0-14);g.lineTo(r,bot);g.stroke()});g.strokeStyle='#444';g.lineWidth=5;rx.forEach(r=>{g.beginPath();g.moveTo(r,y0-14);g.lineTo(r,bot);g.stroke()});
+  txt('Control rods (grey)',cx,y0-20,null,'center');
+  $('r').textContent='Neutrons in the core: '+Z.ps.length+'. More neutrons means more power. Rods in: '+Math.round(rd*100)+'%.'},
+(dt,now,cx,cy,w,h)=>{bgs();const ht=+$('ht').value;Z.rot+=ht*dt*12;
+  g.fillStyle='rgb('+Math.round(80+170*ht)+','+Math.round(40+60*ht)+',30)';g.fillRect(cx-w*0.45,cy-h*0.12,w*0.2,h*0.26);txt('Hot core',cx-w*0.35,cy+h*0.22,null,'center');
+  const px=cx-w*0.25,tx=cx+w*0.1;g.strokeStyle='#8a93a6';g.lineWidth=3;g.beginPath();g.moveTo(px,cy);g.lineTo(tx-30,cy);g.stroke();
+  for(let i=0;i<8;i++){const f=(now/1000*ht*0.6+i/8)%1;dot(px+(tx-30-px)*f,cy,3,'rgba(255,230,200,.8)')}txt('steam',(px+tx)/2,cy-10,null,'center');
+  g.save();g.translate(tx,cy);g.rotate(Z.rot);g.strokeStyle='#cfd3dc';g.lineWidth=3;for(let i=0;i<4;i++){g.rotate(Math.PI/2);g.beginPath();g.moveTo(0,0);g.lineTo(28,0);g.stroke()}g.restore();txt('Turbine',tx,cy+50,null,'center');
+  g.strokeStyle='#8a93a6';g.beginPath();g.moveTo(tx+30,cy);g.lineTo(tx+60,cy);g.stroke();
+  dot(tx+80,cy,14,'rgba(255,240,150,'+(0.15+0.85*ht)+')');txt('Electricity',tx+80,cy+34,null,'center');
+  const by=cy+h*0.3,bw=w*0.8;g.fillStyle='#ff9a4d';g.fillRect(cx-bw/2,by,bw*ht,8);g.fillStyle='#ffe58a';g.fillRect(cx-bw/2,by+14,bw*ht*0.33,8);
+  txt('Heat in',cx-bw/2,by-4);txt('Electricity out (about a third)',cx-bw/2,by+36);
+  $('r').textContent='Heat '+Math.round(ht*100)+'%: about '+Math.round(ht*33)+'% becomes electricity. The rest is waste heat.'},
+(dt,now,cx,cy,w,h)=>{bgs();Z.cT+=dt;const rr=Z.sc?1:+$('rr').value,fl=+$('fl').value;
+  for(let s=0;s<3;s++){const d=dt/3,rho=0.4*(0.55-rr)-0.5*(Z.T-0.5)-(rr>0.9?3*(rr-0.9):0);
+    Z.n=Math.max(0,Math.min(1.4,Z.n+(rho*Z.n*3+0.003)*d));Z.d+=(Z.n-Z.d)*0.05*d;Z.T=Math.max(0,Z.T+0.6*(Z.n+0.25*Z.d-fl*Z.T)*d)}
+  if(Z.T>1&&!Z.sc){Z.sc=1;Z.msg='Core too hot: automatic SCRAM.'}
+  Z.rot+=Z.n*dt*14;
+  const V={x:cx-0.46*w,y:cy-0.32*h,w:0.3*w,h:0.62*h},SG={x:cx-0.02*w,y:cy-0.32*h,w:0.2*w,h:0.36*h},tx=cx+0.36*w,ty=cy-0.2*h,tr=Math.min(0.085*w,30),e=Math.min(1,Math.max(0,(Z.cT-1.2)/0.6));
+  const tg=[['Fuel',V.x+V.w/2,cy+0.1*h,-0.45,-0.45],['Rods',V.x+V.w/2,V.y+0.06*h,0.45,-0.45],['Water',V.x+V.w*0.2,cy+0.2*h,-0.45,0.4],['Steam gen.',SG.x+SG.w/2,SG.y+SG.h/2,0.45,0.4],['Turbine',tx,ty,0,0.45]];
+  if(e<1){const q=Math.min(1,Z.cT/1.4),ez=q*q*(3-2*q);tg.forEach(a=>{const x=a[3]*w/2+cx+(a[1]-(a[3]*w/2+cx))*ez,y=a[4]*h/2+cy+(a[2]-(a[4]*h/2+cy))*ez;
+    g.globalAlpha=1-e;g.fillStyle='#14161c';g.strokeStyle='#ff9a4d';g.lineWidth=1.5;g.beginPath();g.rect(x-34,y-12,68,24);g.fill();g.stroke();txt(a[0],x,y+4,null,'center');g.globalAlpha=1})}
+  g.globalAlpha=e;
+  g.fillStyle='rgba('+Math.round(60+160*Z.T)+',120,'+Math.round(220-150*Z.T)+',.35)';g.fillRect(V.x,V.y,V.w,V.h);g.strokeStyle='#8a93a6';g.lineWidth=3;g.strokeRect(V.x,V.y,V.w,V.h);
+  for(let i=0;i<6;i++){const x=V.x+V.w*(i+0.5)/6;g.fillStyle='rgb('+Math.round(120+130*Z.n)+','+Math.round(60+60*Z.n)+',40)';g.fillRect(x-3,V.y+V.h*0.3,6,V.h*0.62)}
+  for(let i=1;i<6;i++){const x=V.x+V.w*i/6,b=V.y+V.h*0.05+rr*V.h*0.7;g.strokeStyle='#cfd3dc';g.lineWidth=6;g.beginPath();g.moveTo(x,V.y-12);g.lineTo(x,b);g.stroke();g.strokeStyle='#444';g.lineWidth=4;g.beginPath();g.moveTo(x,V.y-12);g.lineTo(x,b);g.stroke()}
+  g.fillStyle='rgba(255,180,100,'+(0.05+0.15*Z.n)+')';g.fillRect(SG.x,SG.y,SG.w,SG.h);g.strokeStyle='#8a93a6';g.strokeRect(SG.x,SG.y,SG.w,SG.h);
+  const y1=cy-0.22*h,y2=cy-0.06*h,xa=V.x+V.w,xb=SG.x;g.lineWidth=3;
+  g.strokeStyle='#e0605a';g.beginPath();g.moveTo(xa,y1);g.lineTo(xb,y1);g.stroke();g.strokeStyle='#6fa8ff';g.beginPath();g.moveTo(xb,y2);g.lineTo(xa,y2);g.stroke();
+  for(let i=0;i<4;i++){const f=(now/1000*fl*0.7+i/4)%1;dot(xa+(xb-xa)*f,y1,3,'#ffb0a0');dot(xb-(xb-xa)*f,y2,3,'#b0d0ff')}
+  g.strokeStyle='#ff9a4d';g.beginPath();g.moveTo(SG.x+SG.w,ty);g.lineTo(tx-tr,ty);g.stroke();
+  for(let i=0;i<5;i++){const f=(now/1000*(0.2+Z.n)*0.8+i/5)%1;dot(SG.x+SG.w+(tx-tr-SG.x-SG.w)*f,ty,3,'rgba(255,230,200,.9)')}
+  g.save();g.translate(tx,ty);g.rotate(Z.rot);g.strokeStyle='#cfd3dc';g.lineWidth=3;for(let i=0;i<4;i++){g.rotate(Math.PI/2);g.beginPath();g.moveTo(0,0);g.lineTo(tr,0);g.stroke()}g.restore();
+  g.strokeStyle='#8a93a6';g.beginPath();g.moveTo(tx,ty+tr);g.lineTo(tx,cy+0.08*h);g.stroke();dot(tx,cy+0.14*h,12,'rgba(255,240,150,'+(0.1+0.9*Math.min(1,Z.n))+')');
+  txt('Reactor core',V.x+V.w/2,V.y+V.h+16,null,'center');txt('Steam generator',SG.x+SG.w/2,SG.y+SG.h+16,null,'center');txt('Turbine',tx,ty-tr-8,null,'center');txt('Grid',tx,cy+0.14*h+30,null,'center');txt('waste heat',tx,ty+tr+14,'#6fa8ff','center');
+  g.globalAlpha=1;
+  $('r').textContent='Power: '+Math.round(Z.n*100)+'% (about '+Math.round(Z.n*1000)+' MW of electricity in a typical large plant). Core temperature: '+Math.round(Z.T*100)+'%.'+(Z.sc?' Rods dropped (SCRAM). '+Z.msg:'')}];
+let last=performance.now();
+function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+  const tp=$('card').getBoundingClientRect().bottom,bt=$('ctl').getBoundingClientRect().top;
+  SC[rung](dt,now,W/2,(tp+bt)/2,Math.min(W-24,520),bt-tp);requestAnimationFrame(frame)}
+setRung(0);requestAnimationFrame(frame);
+</script></body></html>

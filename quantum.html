@@ -30,6 +30,7 @@ button:disabled{opacity:.4;cursor:default}
 <canvas id="c"></canvas>
 <div id="top">
 <a class="chip" id="back" href="index.html" hidden>&larr; Black hole page</a>
+<a class="chip" id="nlink" href="nuclear.html" hidden>Nuclear →</a>
 <button class="on">1 Hawking radiation</button>
 <button disabled title="Coming soon">2 The Sun’s tunnelling</button>
 <button disabled title="Coming soon">3 Dead stars</button>
@@ -46,7 +47,7 @@ button:disabled{opacity:.4;cursor:default}
 <p id="read"></p>
 </div>
 <script>
-if(location.hostname.endsWith('github.io'))document.getElementById('back').hidden=false;
+if(location.hostname.endsWith('github.io')){document.getElementById('back').hidden=false;document.getElementById('nlink').hidden=false}
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 let W,H;
 function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}

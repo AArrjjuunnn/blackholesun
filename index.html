@@ -20,7 +20,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 #panel input{width:140px}
 #hud{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;gap:12px;pointer-events:none}
 #hud p{margin:0;max-width:30ch;opacity:.75}
-#q,#exBtn,#musBtn,#qlink,#ex button{pointer-events:auto;cursor:pointer;text-decoration:none;display:inline-block;background:#14161c;color:#cfd3dc;border:1px solid #333845;border-radius:8px;padding:8px 12px;font:inherit}
+#q,#exBtn,#musBtn,#qlink,#nlink,#ex button{pointer-events:auto;cursor:pointer;text-decoration:none;display:inline-block;background:#14161c;color:#cfd3dc;border:1px solid #333845;border-radius:8px;padding:8px 12px;font:inherit}
 #q:focus-visible,#exBtn:focus-visible,#musBtn:focus-visible,#ex button:focus-visible{outline:2px solid #ff9a4d}
 #exBtn{border-color:#ff9a4d}
 #fabric{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
@@ -31,7 +31,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 #ex .eq{color:#ff9a4d;font-size:13px}
 #ex .nav{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #ex button:disabled{opacity:.4}
-#musBtn[hidden],#qlink[hidden]{display:none}
+#musBtn[hidden],#qlink[hidden],#nlink[hidden]{display:none}
 #panel label[hidden]{display:none}
 .objs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .objs button{background:#14161c;color:#cfd3dc;border:1px solid #333845;border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}
@@ -79,7 +79,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 </ul>
 </details>
 </details>
-<div id="hud"><p id="hint">Drag to orbit. Pinch or scroll to zoom. Light rays are integrated through the Schwarzschild metric for every pixel.</p><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto"><a id="qlink" href="quantum.html" hidden>Quantum ladder →</a><button id="musBtn" hidden>Music</button><button id="exBtn">Explain it</button><button id="q">Quality: Med</button></div></div>
+<div id="hud"><p id="hint">Drag to orbit. Pinch or scroll to zoom. Light rays are integrated through the Schwarzschild metric for every pixel.</p><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto"><a id="qlink" href="quantum.html" hidden>Quantum ladder →</a><a id="nlink" href="nuclear.html" hidden>Nuclear →</a><button id="musBtn" hidden>Music</button><button id="exBtn">Explain it</button><button id="q">Quality: Med</button></div></div>
 <script id="fs" type="x-shader/x-fragment">
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -354,7 +354,7 @@ function hudText(){
   if(dist<2.01)s+=$('sSlow').checked?' Frozen for a distant observer.':' Horizon reached: the sim can\u2019t follow you inside.';
   return s}
 const musBtn=$('musBtn');
-if(location.hostname.endsWith('github.io')){musBtn.hidden=false;$('qlink').hidden=false}
+if(location.hostname.endsWith('github.io')){musBtn.hidden=false;$('qlink').hidden=false;$('nlink').hidden=false}
 let yt=null,ytOn=false;
 function ytLoad(){return new Promise(res=>{if(window.YT&&YT.Player)return res();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';window.onYouTubeIframeAPIReady=res;document.head.appendChild(s)})}
 musBtn.onclick=async()=>{
