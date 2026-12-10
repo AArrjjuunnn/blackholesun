@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aerodynamics wind tunnel</title>
+<meta name="claude:search" content="Interactive aerodynamics wind tunnel. A live lattice Boltzmann airflow simulation around side-view outlines, traced from photos, of racing and road cars: a BMW M4 GT3 EVO, an M4 road car, a Formula 1 car and a Le Mans Hypercar with smoke, sliders for airspeed, rear wing angle and ride height, relative drag and downforce readouts, and short guided notes on the splitter, wheel arch outlets, roof, underfloor, rear wing and diffuser. Part of a greatest hits of physics museum.">
+<style>
+:root{--bg:#05060a;--fg:#cfd3dc;--card:#14161cee;--line:#333845;--accent:#ff9a4d;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#05060a;--fg:#cfd3dc}}
+:root[data-theme="dark"]{--bg:#05060a;--fg:#cfd3dc}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button,a.chip{background:#14161c;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font:inherit;cursor:pointer;text-decoration:none}
+button:focus-visible,a.chip:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+button.on{border-color:var(--accent);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+a.chip[hidden],button[hidden]{display:none}
+#top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+#top>*{white-space:nowrap;border-radius:999px;padding:5px 11px;flex:none}
+#card,#ctl{position:fixed;left:12px;right:12px;max-width:560px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#card{top:calc(56px + env(safe-area-inset-top,0px))}
+#ctl{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+#card h2{margin:0 0 2px;font-size:16px}
+#card p{margin:0 0 8px}
+.eq{color:var(--accent);font-size:13px}
+.nav,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.row{justify-content:flex-start;flex-wrap:wrap;margin:4px 0}
+#ctl label{display:flex;gap:10px;align-items:center;margin:4px 0}
+#ctl input[type=range]{flex:1}
+#r{font-size:13px;opacity:.9;margin:4px 0 0}
+#veil{position:fixed;inset:0;background:#05060a;opacity:0;pointer-events:none}
+.sw{animation:swIn .45s ease both}
+@keyframes swIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.sw{animation:none}#veil{transition:none!important}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="veil"></div>
+<div id="top">
+<a class="chip" id="b1" href="index.html" hidden>&larr; Black holes</a>
+<a class="chip" id="b2" href="quantum.html" hidden>Quantum</a>
+<a class="chip" id="b3" href="nuclear.html" hidden>Nuclear</a>
+<button class="on">Aerodynamics: wind tunnel</button>
+</div>
+<div id="card"><h2 id="t"></h2><p class="eq" id="e"></p><p id="x"></p>
+<div class="nav"><button id="prev">Back</button><span id="n"></span><button id="next">Next</button></div></div>
+<div id="ctl">
+<div class="row" id="cars"></div>
+<label>Airspeed<input type="range" id="sp" min="0.04" max="0.12" step="0.005" value="0.09"></label>
+<label>Rear wing angle<input type="range" id="wg" min="0" max="25" step="1" value="12"></label>
+<label>Ride height<input type="range" id="rh" min="0" max="1" step="0.05" value="0.4"></label>
+<div class="row"><button id="sm" class="on">Smoke</button><button id="xm" hidden>Straight mode</button><button id="ph">Use my photo</button><button id="wh">Wheels: off</button><input type="file" accept="image/*" id="phf" hidden><button id="rs">Reset</button></div>
+<p id="r"></p>
+</div>
+<script>
+if(location.hostname.endsWith('github.io'))['b1','b2','b3'].forEach(i=>document.getElementById(i).hidden=false);
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+let W,H;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+const veil=$('veil');
+function flash(a){veil.style.transition='none';veil.style.opacity=a;void veil.offsetWidth;veil.style.transition='opacity .6s ease';veil.style.opacity=0}
+document.querySelectorAll('a[href$=".html"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();veil.style.transition='opacity .3s';veil.style.opacity=1;setTimeout(()=>{location.href=a.href},300)}));
+addEventListener('pageshow',()=>flash(1));
+/* ---- notes ---- */
+const HS=[null,[0.01,0.05],[0.2,0.14],[0.55,0.27],[0.45,0.03],[1.0,0.29],[0.95,0.05],null];
+const STEPS0=[
+{t:'The BMW M4 GT3 EVO in a wind tunnel',e:'Navier–Stokes equations',x:'A live airflow simulation of a stylised side profile of the car, drawn from a photo as an approximate outline (not BMW’s CAD). In real life it is about 5 m long and 2.04 m wide (BMW’s figures). Air enters from the left: blue is slow, yellow is fast. The numbers are relative trends from a 2D slice.'},
+{t:'Front splitter',e:'Stagnation pressure',x:'The splitter is a flat lip under the nose. Air piles up on top of it, pushing the nose down, while the air squeezing underneath speeds up and drops in pressure, sucking the front toward the road.'},
+{t:'Wheel-arch outlets and mirrors',e:'Pressure relief',x:'For the EVO, BMW enlarged the outlets in the front wheel arches and fitted smaller aero mirrors, and says this helps airflow and cooling. Air trapped in the wheel wells builds pressure that lifts the car, so venting it helps. These are side features, so a centre-line slice can’t show them.'},
+{t:'Roof and rear window',e:'Boundary layer',x:'Air speeds up over the roof, then has to come back down the rear window. How cleanly it does that sets the drag and the quality of the air reaching the rear wing. A wing in the roof’s wake works less well, which is why its height and distance from the roof matter.'},
+{t:'Underfloor and ride height',e:'Ground effect',x:'A flat floor close to the road speeds up the air beneath it and lowers its pressure, adding downforce for little drag. Drag the Ride height slider: lower generally means more suction, but less margin before the floor hits the road.'},
+{t:'Rear wing',e:'Angle of attack',x:'The wing works like an upside-down aeroplane wing: it pushes air upward, so the air pushes the wing down. More angle gives more downforce and more drag. The EVO has a wider adjustment range on its rear wing, so teams can trade grip for straight-line speed. Drag the Rear wing angle slider.'},
+{t:'Diffuser',e:'Diffuser',x:'At the back, the floor sweeps upward. That gives the fast, low-pressure air under the car room to slow down and recover pressure smoothly, which helps pull more air through the underfloor and adds rear downforce.'},
+{t:'What this can’t show',e:'Computational fluid dynamics',x:'Engineers use full 3D simulations and rolling-road wind tunnels. This slice is 2D with no wheels, mirrors or side vents, and runs at a lower Reynolds number than the real car. I couldn’t find official BMW drag or downforce figures, so everything here is a relative trend.'}
+];
+let si=0,car=0,xm=false,STEPS=STEPS0;STEPS0.forEach((s,i)=>s.hs=HS[i]);
+function setStep(i){si=Math.max(0,Math.min(STEPS.length-1,i));const s=STEPS[si];
+  $('t').textContent=s.t;$('e').textContent='Look up: '+s.e;$('x').textContent=s.x;
+  $('n').textContent=(si+1)+' / '+STEPS.length;$('prev').disabled=si===0;$('next').disabled=si===STEPS.length-1;
+  const el=$('card');el.classList.remove('sw');void el.offsetWidth;el.classList.add('sw')}
+$('prev').onclick=()=>setStep(si-1);$('next').onclick=()=>setStep(si+1);
+/* ---- lattice Boltzmann wind tunnel (D2Q9) ---- */
+const NX=200,NY=84,N=NX*NY,CX=[0,1,0,-1,0,1,-1,-1,1],CY=[0,0,1,0,-1,1,1,-1,-1],WT=[4/9,1/9,1/9,1/9,1/9,1/36,1/36,1/36,1/36],OP=[0,3,4,1,2,7,8,5,6];
+let f=new Float32Array(N*9),ft=new Float32Array(N*9);const solid=new Uint8Array(N),ux=new Float32Array(N),uy=new Float32Array(N);
+let U=0.09,om=1/0.56,cd=0,cl=0,spf=3,slow=0,smoke=true,dirty=true;
+const feq=(i,r,u,v)=>{const cu=3*(CX[i]*u+CY[i]*v);return WT[i]*r*(1+cu+0.5*cu*cu-1.5*(u*u+v*v))};
+function initF(){for(let c=0;c<N;c++)for(let i=0;i<9;i++)f[c*9+i]=feq(i,1,U,0)}
+const oc=document.createElement('canvas');oc.width=NX;oc.height=NY;const ox=oc.getContext('2d',{willReadFrequently:true});
+const LX=100,X0=36,GY=2;
+function buildMaskOld(){
+  const rh=+$('rh').value,gp=0.025+0.04*(1-rh),al=(+$('wg').value)*Math.PI/180,c=0.11,wx=0.9,wy=gp+0.205;
+  const P=(X,Y)=>[X0+X*LX,NY-1-(GY+Y*LX)];
+  const poly=[[0,gp],[0,gp+0.025],[0.03,gp+0.055],[0.06,gp+0.085],[0.14,gp+0.105],[0.3,gp+0.12],[0.4,gp+0.135],[0.52,gp+0.19],[0.7,gp+0.2],[0.82,gp+0.17],[0.92,gp+0.125],[0.99,gp+0.1],[1,gp+0.05],[0.86,gp]];
+  ox.clearRect(0,0,NX,NY);ox.fillStyle='#000';ox.strokeStyle='#000';ox.beginPath();poly.forEach((p,i)=>{const q=P(p[0],p[1]);if(i)ox.lineTo(q[0],q[1]);else ox.moveTo(q[0],q[1])});ox.closePath();ox.fill();
+  ox.lineCap='round';ox.lineWidth=2.2;let a=P(wx,wy),b=P(wx+c*Math.cos(al),wy+c*Math.sin(al));ox.beginPath();ox.moveTo(a[0],a[1]);ox.lineTo(b[0],b[1]);ox.stroke();
+  ox.lineWidth=1.6;a=P(wx+0.05,gp+0.12);b=P(wx+0.05,wy+0.05*Math.sin(al));ox.beginPath();ox.moveTo(a[0],a[1]);ox.lineTo(b[0],b[1]);ox.stroke();
+  const d=ox.getImageData(0,0,NX,NY).data;
+  for(let r=0;r<NY;r++)for(let q=0;q<NX;q++){const j=NY-1-r,k=j*NX+q,s=d[(r*NX+q)*4+3]>70?1:0;if(solid[k]&&!s)for(let i=0;i<9;i++)f[k*9+i]=feq(i,1,U,0);solid[k]=s}
+  dirty=false}
+function step(){
+  let Fx=0,Fy=0;
+  for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){const c=y*NX+x;if(solid[c]){ux[c]=0;uy[c]=0;continue}const b=c*9;let r=0,u=0,v=0;
+    for(let i=0;i<9;i++){const q=f[b+i];r+=q;u+=q*CX[i];v+=q*CY[i]}u/=r;v/=r;ux[c]=u;uy[c]=v;
+    for(let i=0;i<9;i++){const fp=f[b+i]+om*(feq(i,r,u,v)-f[b+i]),nx=x+CX[i],ny=y+CY[i];
+      if(nx<0||nx>=NX||ny<0||ny>=NY)continue;const nc=ny*NX+nx;
+      if(solid[nc]){ft[b+OP[i]]=fp;Fx+=2*CX[i]*fp;Fy+=2*CY[i]*fp}else ft[nc*9+i]=fp}}
+  const t=f;f=ft;ft=t;
+  for(let y=0;y<NY;y++){for(let i=0;i<9;i++){f[y*NX*9+i]=feq(i,1,U,0);f[(y*NX+NX-1)*9+i]=f[(y*NX+NX-2)*9+i]}}
+  for(let x=0;x<NX;x++)for(let i=0;i<9;i++){f[x*9+i]=feq(i,1,U,0);f[((NY-1)*NX+x)*9+i]=feq(i,1,U,0)}
+  const q=0.5*U*U*LX;cd+=(Fx/q-cd)*0.03;cl+=(Fy/q-cl)*0.03}
+const POLY={
+gt3:g=>[[0,g],[0,g+0.025],[0.03,g+0.055],[0.06,g+0.085],[0.14,g+0.105],[0.3,g+0.12],[0.4,g+0.135],[0.52,g+0.19],[0.7,g+0.2],[0.82,g+0.17],[0.92,g+0.125],[0.99,g+0.1],[1,g+0.05],[0.86,g]],
+road:g=>[[0,g],[0,g+0.03],[0.03,g+0.07],[0.07,g+0.09],[0.16,g+0.11],[0.32,g+0.125],[0.42,g+0.14],[0.54,g+0.2],[0.7,g+0.215],[0.83,g+0.18],[0.93,g+0.135],[0.985,g+0.13],[1,g+0.11],[1,g+0.05],[0.9,g]],
+f1:g=>[[0.01,g],[0,g+0.025],[0.05,g+0.045],[0.12,g+0.065],[0.25,g+0.08],[0.38,g+0.095],[0.45,g+0.15],[0.52,g+0.11],[0.7,g+0.085],[0.9,g+0.065],[0.98,g+0.055],[1,g+0.03],[0.82,g]],
+lmh:g=>[[0,g],[0,g+0.03],[0.04,g+0.06],[0.12,g+0.085],[0.28,g+0.1],[0.4,g+0.14],[0.5,g+0.19],[0.62,g+0.185],[0.75,g+0.16],[0.9,g+0.14],[0.985,g+0.12],[1,g+0.08],[0.84,g]]};
+POLY.gt3=g=>[[0.0,g],[0.0,g+0.013],[0.005,g+0.03],[0.01,g+0.061],[0.024,g+0.095],[0.043,g+0.115],[0.07,g+0.139],[0.125,g+0.149],[0.198,g+0.154],[0.271,g+0.161],[0.32,g+0.176],[0.369,g+0.191],[0.424,g+0.212],[0.479,g+0.235],[0.527,g+0.249],[0.588,g+0.252],[0.662,g+0.246],[0.723,g+0.23],[0.771,g+0.212],[0.82,g+0.196],[0.869,g+0.183],[0.93,g+0.175],[0.973,g+0.165],[0.992,g+0.128],[1.0,g+0.079],[0.995,g+0.037],[0.979,g+0.009],[0.918,g]];
+POLY.f1=g=>[[0.099,g],[0.093,g+0.033],[0.136,g+0.05],[0.235,g+0.065],[0.368,g+0.081],[0.417,g+0.103],[0.467,g+0.129],[0.517,g+0.152],[0.541,g+0.169],[0.583,g+0.152],[0.666,g+0.136],[0.748,g+0.123],[0.831,g+0.103],[0.881,g+0.078],[0.884,g+0.036],[0.864,g]];
+POLY.lmh=g=>[[0.0,g],[0.0,g+0.015],[0.021,g+0.035],[0.047,g+0.06],[0.067,g+0.083],[0.101,g+0.102],[0.152,g+0.122],[0.208,g+0.138],[0.259,g+0.145],[0.304,g+0.159],[0.355,g+0.176],[0.406,g+0.19],[0.457,g+0.2],[0.508,g+0.204],[0.531,g+0.204],[0.553,g+0.2],[0.615,g+0.196],[0.695,g+0.195],[0.757,g+0.199],[0.791,g+0.204],[0.847,g+0.21],[0.926,g+0.215],[1.0,g+0.223],[1.001,g+0.173],[1.001,g+0.122],[0.983,g+0.071],[0.96,g+0.026],[0.946,g]];
+POLY.road=g=>[[0.0,g],[-0.003,g+0.047],[0.006,g+0.093],[0.049,g+0.123],[0.14,g+0.152],[0.277,g+0.175],[0.307,g+0.184],[0.383,g+0.225],[0.459,g+0.254],[0.55,g+0.263],[0.657,g+0.26],[0.763,g+0.236],[0.869,g+0.205],[0.953,g+0.184],[0.991,g+0.153],[1.0,g+0.096],[1.0,g+0.035],[0.985,g]];
+const ROAD=[
+{t:'The road version',e:'Drag coefficient',x:'The same kind of car with very different priorities: low drag and stability at speed, a comfortable ride height and no big wing. This is an approximate outline traced from a photo of the road car, not BMW\u2019s data.',hs:null},
+{t:'Ride height and the underbody',e:'Ground clearance',x:'Road cars sit higher and have a rough underbody, so the floor does little for downforce. Move the Ride height slider and compare with the racing car.',hs:[0.45,0.06]},
+{t:'Why no big wing',e:'Drag',x:'A big wing adds a lot of drag, which costs fuel and top speed, and road driving rarely needs the extra grip. A small lip on the boot lid is enough to tidy the air leaving the rear window.',hs:[0.99,0.15]},
+{t:'Switch to the racing car',e:'Downforce',x:'Tap M4 GT3 EVO above. The racing car is built from the same coupe, but adds a splitter, a flat floor, a diffuser and a big adjustable wing, trading extra drag for much more grip.',hs:null},
+{t:'What this can\u2019t show',e:'Computational fluid dynamics',x:'This is a 2D centre-line slice with no wheels, mirrors or side vents, and the numbers are relative trends only.',hs:null}];
+const F1S=[
+{t:'A 2026 Formula 1 car',e:'Active aerodynamics',x:'The 2026 rules replaced DRS with active aero: both the front and rear wings can move, flattening on straights for less drag and returning for corners and braking. F1 also describes a flatter floor with a much larger rear diffuser. The outline is traced from a photo of a 2020 Mercedes car, so the shape predates these rules; Straight mode shows the idea.',hs:null},
+{t:'Front wing',e:'Downforce balance',x:'The 2026 front wing has two active flaps. It is the first part to meet the air and sets the flow for the whole car, and it has to move in step with the rear wing to keep the car balanced.',hs:[0.0,0.02]},
+{t:'Straight mode',e:'Drag reduction',x:'Press Straight mode: both wings flatten, cutting drag for more top speed. Watch the drag index and the downforce index both fall. Let go and the car is back in corner mode.',hs:null},
+{t:'Floor and diffuser',e:'Ground effect',x:'The underside is flatter than the 2022 to 2025 cars, with a larger diffuser at the back. Drag the Ride height slider: floors are sensitive to the gap between car and road.',hs:[0.88,0.04]},
+{t:'Rear wing',e:'Angle of attack',x:'The rear wing has three active elements, which let it hold a steep angle for corners without the air separating, then open up on the straights. Drag the Rear wing angle slider.',hs:[0.9,0.14]},
+{t:'What this can\u2019t show',e:'Wake turbulence',x:'Open wheels throw off huge turbulent wakes that a 2D centre-line slice can\u2019t show, and teams spend enormous effort managing them. Treat the numbers as relative trends.',hs:null}];
+const LMHS=[
+{t:'A Le Mans Hypercar',e:'Aerodynamic efficiency',x:'A closed-cockpit prototype built for Le Mans: low drag for the long straights, with enough downforce to stay quick in corners and stable for 24 hours. The outline is traced from a photo of a Ferrari 499P and is approximate.',hs:null},
+{t:'Low nose, long tail',e:'Streamlining',x:'A low, smooth nose and a long tapering tail keep the air attached for as long as possible, which shrinks the wake behind the car and with it the drag.',hs:[0.1,0.1]},
+{t:'Floor and diffuser',e:'Ground effect',x:'Much of the downforce comes from the flat floor and the rear diffuser rather than the wings, because floors add grip for less drag. Drag the Ride height slider.',hs:[0.9,0.05]},
+{t:'Rear wing',e:'Angle of attack',x:'The rear wing balances the front. Drag the Rear wing angle slider: more angle means more grip and more drag.',hs:[0.95,0.25]},
+{t:'What this can\u2019t show',e:'Computational fluid dynamics',x:'This is a 2D centre-line slice with no wheels or side bodywork, so the numbers are relative trends only.',hs:null}];
+POLY.ccgt=g=>[[0,g],[0,g+0.02],[0.04,g+0.05],[0.1,g+0.08],[0.25,g+0.1],[0.36,g+0.115],[0.47,g+0.17],[0.58,g+0.185],[0.7,g+0.17],[0.8,g+0.14],[0.92,g+0.12],[0.99,g+0.105],[1,g+0.05],[0.84,g]];
+const CCG=[
+{t:'Koenigsegg CCGT1',e:'Active aerodynamics',x:'The CCGT1 is Koenigsegg\u2019s new road-legal tribute to the CCGT, a GT1 race car unveiled in 2007 that never got to race after the rules changed. It is based on the CC850. This outline is traced from a photo and is approximate. Koenigsegg quotes up to 800 kg of downforce at 250 km/h.',hs:null},
+{t:'Active rear wing',e:'Air brake',x:'The huge rear wing moves by itself through about 30 degrees between three settings: low drag for straights, air brake under heavy braking and high downforce for corners. Press the Wing mode button to cycle them and watch the indexes. Only the 30-degree range comes from Koenigsegg; the angles drawn here are my estimates.',hs:[0.93,0.25]},
+{t:'The floor does the heavy lifting',e:'Ground effect',x:'Koenigsegg\u2019s aerodynamicist says the wing is big but small next to the floor, which is far better at steering air. The sculpted underfloor has strakes that create low-pressure vortices, plus active flaps and a bespoke rear diffuser.',hs:[0.45,0.04]},
+{t:'Front splitter and balance',e:'Aerodynamic balance',x:'A large front splitter and active underbody flaps counter the load the rear wing adds, so the car stays balanced as speed rises. Balance matters as much as the total.',hs:[0.0,0.03]},
+{t:'A road car with a race car\u2019s habits',e:'Homologation',x:'It is fully road-legal, with an optional track package that adds a roll cage, race seats and more. The original CCGT weighed about 1,000 kg and was built for GT1, but the series changed its rules before it could race.',hs:null},
+{t:'What this can\u2019t show',e:'Computational fluid dynamics',x:'This is a 2D centre-line slice with no wheels, side ducts or roof scoop, and the indexes are relative trends. Koenigsegg\u2019s own figure is the only real downforce number here.',hs:null}];
+POLY.ccgt=g=>[[0.0,g],[0.0,g+0.009],[0.023,g+0.03],[0.029,g+0.059],[0.069,g+0.09],[0.132,g+0.11],[0.178,g+0.125],[0.236,g+0.146],[0.293,g+0.165],[0.362,g+0.199],[0.408,g+0.214],[0.454,g+0.218],[0.523,g+0.216],[0.598,g+0.214],[0.632,g+0.205],[0.718,g+0.195],[0.787,g+0.178],[0.868,g+0.165],[0.925,g+0.148],[0.948,g+0.128],[0.968,g+0.082],[1.0,g+0.027],[1.0,g+0.013],[0.948,g]];
+const CARS=[
+{n:'M4 GT3 EVO',gp:u=>0.012+0.03*u,poly:POLY.gt3,wings:(g,a)=>[{x:0.954,y:g+0.267,c:0.09,a,s:[0.945,g+0.183]}],wl:'Rear wing angle',steps:STEPS0},
+{n:'M4 road car',gp:u=>0.03+0.04*u,poly:POLY.road,wings:()=>[],wl:null,steps:ROAD},
+{n:'Formula 1',gp:u=>0.012+0.028*u,poly:POLY.f1,xm:1,wl:'Rear wing angle',steps:F1S,wings:(g,a,x)=>{const k=x?0.25:1;return [{x:0,y:g+0.008,c:0.1,a:0.2*k},{x:0.015,y:g+0.022,c:0.075,a:0.45*k},{x:0.84,y:g+0.1,c:0.12,a:a*k,s:[0.88,g+0.078]},{x:0.855,y:g+0.118,c:0.1,a:(a+0.25)*k},{x:0.87,y:g+0.135,c:0.08,a:(a+0.5)*k}]}},
+{n:'Koenigsegg CCGT1',gp:u=>0.03+0.03*u,poly:POLY.ccgt,wl:null,mb:['Wing: high downforce','Wing: low drag','Wing: air brake'],steps:CCG,wings:(g,a,x)=>[{x:0.86,y:g+0.222,c:0.14,a:[0.35,0,0.52][x],s:[0.9,g+0.16]}]},
+{n:'Le Mans Hypercar',gp:u=>0.012+0.03*u,poly:POLY.lmh,wings:(g,a)=>[{x:0.92,y:g+0.235,c:0.075,a,s:[0.95,g+0.215]}],wl:'Rear wing angle',steps:LMHS}];
+CARS[0].ph={xf:95,fl:900,L:1640};CARS[1].ph={xf:148,fl:493,L:658};CARS[2].ph={xf:68,fl:252,L:604};CARS[3].ph={xf:318,fl:1350,L:2212};CARS[4].ph={xf:62,fl:906,L:1768};
+CARS[0].wh=[[0.1555,0,0.0732],[0.7927,0,0.0762]];CARS[1].wh=[[0.155,0,0.079],[0.7857,0,0.076]];CARS[2].wh=[[0.197,0,0.0613],[0.8907,0,0.0728]];CARS[3].wh=[[0.212,0,0.0809],[0.8395,0,0.085]];CARS[4].wh=[[0.1799,0,0.0707],[0.8105,0,0.0718]];
+function buildMask(){const C=CARS[car],gap=C.gp(1-(+$('rh').value)),al=(+$('wg').value)*Math.PI/180,P=(X,Y)=>[X0+X*LX,NY-1-(GY+Y*LX)];
+  ox.clearRect(0,0,NX,NY);ox.fillStyle='#000';ox.strokeStyle='#000';ox.beginPath();C.poly(gap).forEach((p,i)=>{const q=P(p[0],p[1]);if(i)ox.lineTo(q[0],q[1]);else ox.moveTo(q[0],q[1])});ox.closePath();ox.fill();
+  ox.lineCap='round';C.wings(gap,al,xm).forEach(w=>{ox.lineWidth=2.2;let a=P(w.x,w.y),b=P(w.x+w.c*Math.cos(w.a),w.y+w.c*Math.sin(w.a));ox.beginPath();ox.moveTo(a[0],a[1]);ox.lineTo(b[0],b[1]);ox.stroke();
+    if(w.s){ox.lineWidth=1.6;a=P(w.s[0],w.s[1]);b=P(w.s[0],w.y+0.05*Math.sin(w.a));ox.beginPath();ox.moveTo(a[0],a[1]);ox.lineTo(b[0],b[1]);ox.stroke()}});
+  if(wheelsOn&&C.wh)C.wh.forEach(w=>{const q=P(w[0],w[2]);ox.beginPath();ox.arc(q[0],q[1],w[2]*LX,0,6.2832);ox.fill()});
+  const d=ox.getImageData(0,0,NX,NY).data;
+  for(let r=0;r<NY;r++)for(let q=0;q<NX;q++){const j=NY-1-r,k=j*NX+q,s=d[(r*NX+q)*4+3]>70?1:0;if(solid[k]&&!s)for(let i=0;i<9;i++)f[k*9+i]=feq(i,1,U,0);solid[k]=s}
+  dirty=false}
+function drawCar(mx,my,aw){const C=CARS[car],gap=C.gp(1-(+$('rh').value)),al=(+$('wg').value)*Math.PI/180,Pt=(X,Y)=>[mx(X0+X*LX),my(GY+Y*LX)];
+  g.fillStyle='#262b38';g.strokeStyle='#e8ecf5';g.lineWidth=1.6;g.beginPath();C.poly(gap).forEach((p,i)=>{const q=Pt(p[0],p[1]);if(i)g.lineTo(q[0],q[1]);else g.moveTo(q[0],q[1])});g.closePath();g.fill();const ph=C.img&&C.ph&&photoOn,sc=(aw/NX)*LX,s=ph?sc/C.ph.L:0,o=Pt(0,gap),dw=()=>{g.translate(o[0],o[1]);g.scale(s,s);g.drawImage(C.img,-C.ph.xf,-C.ph.fl)};if(ph){g.save();g.clip();dw();g.restore();g.strokeStyle='rgba(255,255,255,.35)'}g.stroke();if(wheelsOn&&C.wh)C.wh.forEach(w=>{const q=Pt(w[0],w[2]),r=w[2]*sc;g.save();g.beginPath();g.arc(q[0],q[1],r,0,6.2832);g.fillStyle='#262b38';g.fill();if(ph){g.clip();dw()}g.restore();g.strokeStyle='rgba(255,255,255,.35)';g.beginPath();g.arc(q[0],q[1],r,0,6.2832);g.stroke()});
+  g.lineCap='round';C.wings(gap,al,xm).forEach(w=>{g.strokeStyle=ph?'#343a48':'#fff';g.lineWidth=Math.max(2,2.2*aw/NX);let a=Pt(w.x,w.y),b=Pt(w.x+w.c*Math.cos(w.a),w.y+w.c*Math.sin(w.a));g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();
+    if(w.s){g.lineWidth=Math.max(1.5,1.6*aw/NX);a=Pt(w.s[0],w.s[1]);b=Pt(w.s[0],w.y+0.05*Math.sin(w.a));g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}});g.lineCap='butt'}
+function drawSmoke(mx,my){if(!smoke)return;g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=1.3;g.beginPath();
+  for(const p of parts){if(p.x<0||p.x>=NX-1||p.y<1||p.y>=NY-1){respawn(p);continue}
+    const x0=p.x,y0=p.y;let hit=0;for(let k=0;k<3;k++){const c=(p.y|0)*NX+(p.x|0);if(solid[c]){hit=1;break}p.x+=ux[c]*spf*2.2;p.y+=uy[c]*spf*2.2}
+    if(hit){respawn(p);continue}g.moveTo(mx(x0),my(y0));g.lineTo(mx(p.x),my(p.y))}g.stroke()}
+function setCar(i){car=i;const C=CARS[i];STEPS=C.steps;flash(0.7);
+  [...$('cars').children].forEach((b,k)=>b.classList.toggle('on',k===i));
+  const wl=$('wg').parentElement;wl.style.display=C.wl?'':'none';if(C.wl)wl.firstChild.textContent=C.wl;
+  $('xm').hidden=!(C.xm||C.mb);xm=0;$('xm').textContent=C.mb?C.mb[0]:'Straight mode';$('xm').classList.remove('on');$('ph').textContent=C.img?(photoOn?'Photo: on':'Photo: off'):'Use my photo';$('ph').classList.toggle('on',!!C.img&&photoOn);cd=0;cl=0;dirty=true;buildMask();setStep(0)}
+CARS.forEach((C,i)=>{const b=document.createElement('button');b.textContent=C.n;b.onclick=()=>setCar(i);$('cars').appendChild(b)});
+$('xm').onclick=()=>{const C=CARS[car];if(C.mb){xm=(xm+1)%C.mb.length;$('xm').textContent=C.mb[xm]}else{xm=xm?0:1;$('xm').classList.toggle('on',!!xm)}dirty=true};
+let photoOn=true,wheelsOn=false;
+$('wh').onclick=()=>{wheelsOn=!wheelsOn;$('wh').textContent='Wheels: '+(wheelsOn?'on':'off');$('wh').classList.toggle('on',wheelsOn);dirty=true};
+$('ph').onclick=()=>{const C=CARS[car];if(C.img){photoOn=!photoOn;$('ph').classList.toggle('on',photoOn);$('ph').textContent=photoOn?'Photo: on':'Photo: off';return}$('phf').click()};
+$('phf').onchange=e=>{const fl=e.target.files[0];if(!fl)return;const im=new Image();im.onload=()=>{CARS[car].img=im;photoOn=true;$('ph').textContent='Photo: on';$('ph').classList.add('on')};im.src=URL.createObjectURL(fl);e.target.value=''};
+$('sp').oninput=e=>{U=+e.target.value};$('wg').oninput=()=>{dirty=true};$('rh').oninput=()=>{dirty=true};
+$('sm').onclick=()=>{smoke=!smoke;$('sm').classList.toggle('on',smoke)};
+$('rs').onclick=()=>{initF();cd=0;cl=0;parts.forEach(p=>p.x=-1)};
+/* ---- display ---- */
+const LUT=[];{const st=[[0,[10,16,48]],[0.3,[28,90,168]],[0.55,[70,193,182]],[0.8,[242,209,107]],[1,[255,255,255]]];
+  for(let i=0;i<256;i++){const t=i/255;let k=0;while(k<st.length-2&&t>st[k+1][0])k++;const a=st[k],b=st[k+1],m=(t-a[0])/(b[0]-a[0]);LUT.push([0,1,2].map(j=>Math.round(a[1][j]+(b[1][j]-a[1][j])*m)))}}
+const sc=document.createElement('canvas');sc.width=NX;sc.height=NY;const sx=sc.getContext('2d'),img=sx.createImageData(NX,NY);
+const parts=Array.from({length:520},()=>({x:-1,y:0}));
+function respawn(p){p.x=1+Math.random()*3;p.y=4+Math.random()*(NY-8)}
+['gt3','road','f1','ccgt1','lmh'].forEach((k,i)=>{const im=new Image();im.onload=()=>{CARS[i].img=im;if(car===i)setCar(i)};im.onerror=()=>{if(!im.dataset.t){im.dataset.t=1;im.src='photos/'+k+'.png'}};im.src='photos/'+k+'.jpg'});
+initF();setCar(0);flash(1);
+let last=performance.now(),fc=0;
+function frame(now){
+  const dt=(now-last)/1000;last=now;fc++;
+  if(dt>0.045){slow++;if(slow>8&&spf>1){spf--;slow=0}}else if(dt<0.022&&spf<4){slow--;if(slow<-60){spf++;slow=0}}else slow=Math.max(slow-1,0);
+  if(dirty)buildMask();
+  for(let s=0;s<spf;s++)step();
+  if(fc%60===0&&!isFinite(f[N*4+7])){initF();cd=0;cl=0}
+  const d=img.data;
+  for(let j=0;j<NY;j++){const r=NY-1-j;for(let i=0;i<NX;i++){const c=j*NX+i,o=(r*NX+i)*4;
+    if(solid[c]){d[o]=46;d[o+1]=50;d[o+2]=62}else{const s=Math.min(255,Math.round(Math.hypot(ux[c],uy[c])/(U*1.7)*255)),l=LUT[s];d[o]=l[0];d[o+1]=l[1];d[o+2]=l[2]}d[o+3]=255}}
+  sx.putImageData(img,0,0);
+  const tp=$('card').getBoundingClientRect().bottom+6,bt=$('ctl').getBoundingClientRect().top-6;
+  let aw=Math.min(W-16,900),ah=aw*NY/NX;if(ah>bt-tp){ah=Math.max(60,bt-tp);aw=ah*NX/NY}
+  const ax=(W-aw)/2,ay=tp+(bt-tp-ah)/2,mx=gx=>ax+(gx+0.5)/NX*aw,my=gy=>ay+(NY-gy-0.5)/NY*ah;
+  g.fillStyle='#05060a';g.fillRect(0,0,W,H);g.imageSmoothingEnabled=true;g.drawImage(sc,ax,ay,aw,ah);
+  if(0){g.fillStyle='rgba(255,255,255,.75)';for(const p of parts){if(p.x<0||p.x>=NX-1||p.y<1||p.y>=NY-1){respawn(p);continue}
+    const c=(p.y|0)*NX+(p.x|0);if(solid[c]){respawn(p);continue}p.x+=ux[c]*spf;p.y+=uy[c]*spf;g.fillRect(mx(p.x),my(p.y),1.6,1.6)}}
+  drawSmoke(mx,my);drawCar(mx,my,aw);const hs=STEPS[si].hs;if(hs){const gp=0.025+0.04*(1-(+$('rh').value)),px=mx(X0+hs[0]*LX),py=my(GY+hs[1]*LX+(si===4?0:gp*LX*0)),pu=0.5+0.5*Math.sin(now/220);
+    g.strokeStyle='rgba(255,154,77,'+(0.5+0.5*pu)+')';g.lineWidth=2;g.beginPath();g.arc(px,py,10+4*pu,0,6.2832);g.stroke();g.fillStyle='#ff9a4d';g.beginPath();g.arc(px,py,3,0,6.2832);g.fill()}
+  g.fillStyle='#cfd3dc';g.font='11px system-ui';g.textAlign='left';g.fillText('airflow →',ax+6,ay+14);g.textAlign='right';g.fillText('moving road below',ax+aw-6,ay+ah-6);
+  $('r').textContent='Relative trends from a 2D slice (not real-car values). Drag index: '+cd.toFixed(2)+'. Downforce index: '+(-cl).toFixed(2)+'.';
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>
